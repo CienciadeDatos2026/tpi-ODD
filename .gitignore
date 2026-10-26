@@ -1,0 +1,39 @@
+# Datos locales; se versionan la guia y los marcadores de las capas
+/data/**
+!/data/README.md
+!/data/0-raw/
+!/data/1-bronze/
+!/data/2-silver/
+!/data/3-gold/
+!/data/*/.gitkeep
+
+# Entornos y configuración local
+.venv/
+venv/
+env/
+.env
+.env.*
+!.env.example
+
+# Python y notebooks
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+
+# Artefactos generados en etapas posteriores
+/artifacts/
+*.log
+
+# Editores y sistema operativo
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+Desktop.ini
+~$*
