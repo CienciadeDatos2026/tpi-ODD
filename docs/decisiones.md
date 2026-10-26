@@ -6,11 +6,11 @@ Separar lo establecido por la cátedra de las propuestas que el equipo todavía 
 
 | ID | Decisión o restricción | Evidencia |
 | --- | --- | --- |
-| D01 | Equipo 9 · ODD, área Calidad del catálogo | [Asignación](referencias/situaciones.md) y [caso 9](referencias/situacion-09.md) |
+| D01 | Equipo 9 · ODD, área Calidad del catálogo | [Caso 9](referencias/situacion-09.md) |
 | D02 | Alcance nacional con catálogo, feed y red NEA | Sección «Alcance» del caso 9 |
 | D03 | El pedido incluye identidad de propiedades, republicaciones y contradicciones | Preguntas del caso 9 |
 | D04 | No hay etiquetas de duplicados correctos provistas | Sección «El desafío» del caso 9 |
-| D05 | E0 requiere ficha y reconocimiento de fuentes, sin código de análisis; tag `E0` | [Consigna E0](referencias/entrega-0.md) |
+| D05 | E0 requiere ficha y reconocimiento de fuentes, sin código de análisis; tag `E0` | Consigna del laboratorio integrador (cátedra CD2026) |
 
 ## Convenciones adoptadas para este armado
 

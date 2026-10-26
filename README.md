@@ -48,7 +48,7 @@ Esta es la hoja de ruta inicial. Las actividades y los artefactos de V1–V5 son
 
 | Versión | Etapa | Resultado previsto para el caso 9 | Estado | Documentación o artefacto |
 | --- | --- | --- | --- | --- |
-| `v0` | Pre-entrega · E0 | Problema, reconocimiento de fuentes y organización | En curso | [Ficha](ficha.md) y [guía V0](docs/v0.md) |
+| `v0` | Pre-entrega · E0 | Problema, reconocimiento de fuentes y organización | En curso | [Ficha](ficha.md) |
 | `v1` | Ingeniería de datos | Ingesta, normalización, integración y contratos de datos | Pendiente | Capas bronze, silver y gold; futuros notebooks en `notebooks/` |
 | `v2` | Features y ML | Comparación de avisos, candidatos a duplicados y evaluación | Pendiente | Features y modelos en `data/3-gold/` y `artifacts/` |
 | `v3` | NLP | Atributos y contradicciones entre texto y campos | Pendiente | Evidencias textuales y resultados de evaluación |
@@ -67,11 +67,9 @@ Esta es la hoja de ruta inicial. Las actividades y los artefactos de V1–V5 son
 ├── ficha.md                        # Entrega 0; borrador en revisión
 ├── .gitignore
 ├── docs/
-│   ├── v0.md                       # Guía y checklist de E0
 │   ├── inventario-fuentes.md        # Reconocimiento de las fuentes
 │   ├── decisiones.md               # Acuerdos y cuestiones pendientes
-│   ├── flujo-propuesto.md          # Fuentes → capas → revisión
-│   └── referencias/                # Material de la cátedra recibido
+│   └── referencias/                # Contexto de Properati y escenario 9
 ├── data/
 │   ├── README.md                   # Fuentes, capas y reglas de uso
 │   ├── 0-raw/                      # Fuentes originales
@@ -103,7 +101,7 @@ Los intercambios entre notebooks se harán mediante archivos con entradas y sali
 
 ## Datos · estado actual
 
-- **Fuente:** [paquete oficial de Properati de la cátedra](https://drive.google.com/drive/folders/1zRz_h36X5IwhA4EyRjUIQQyO55HliNsn).
+- **Fuente:** paquete de Properati provisto por la cátedra.
 - **Ubicación local:** `data/0-raw/`, conservando los nombres y las subcarpetas del paquete.
 - **Fuentes principales:** `catalogo_avisos.csv`, `feed_inmobiliarias/` y `red_nea/`.
 - **Complementarias propuestas:** `historial_publicacion.csv` y `crm_properati.sqlite`, sujetas a inspección.
@@ -120,15 +118,7 @@ El listado completo del paquete está en [data/README.md](data/README.md). Las o
 
 1. Clonar el repositorio y abrir su raíz.
 2. Descargar el paquete oficial y colocar su contenido en `data/0-raw/`.
-3. Leer la [guía V0](docs/v0.md), reconocer las fuentes y completar el inventario y la ficha.
-
-La estructura de capas se conserva mediante archivos `.gitkeep`. Para recrear las carpetas locales en PowerShell:
-
-```powershell
-New-Item -ItemType Directory -Force -Path data/0-raw, data/1-bronze, data/2-silver, data/3-gold, artifacts | Out-Null
-```
-
-E0 se centra en documentación y reconocimiento: todavía no hay un pipeline ni notebooks ejecutables y no hace falta instalar dependencias de Python para esta entrega.
+3. Reconocer las fuentes y completar el inventario y la ficha.
 
 ### A partir de V1
 
@@ -136,28 +126,9 @@ Definir el entorno de Python y registrar las dependencias efectivamente utilizad
 
 ---
 
-## Checklist Entrega 0 · V0
-
-- [x] Equipo e integrantes identificados.
-- [x] Estructura inicial y capas de datos preparadas.
-- [x] Ficha inicial y [flujo propuesto](docs/flujo-propuesto.md) adaptados al caso 9.
-- [x] Datos y transformaciones excluidos de Git.
-- [ ] Descargar el paquete y reconocer todas las fuentes.
-- [ ] Completar columnas, cantidades, fechas y problemas observados en el inventario.
-- [ ] Acordar métricas, alcance operativo y estrategia de evaluación.
-- [ ] Completar usuarios de GitHub, responsables y forma de trabajo.
-- [ ] Revisar la ficha entre integrantes y verificar el acceso de la cátedra.
-- [ ] Crear y subir el commit definitivo y su tag `E0`.
-- [ ] Entregar el enlace al repositorio en el aula.
-
-La ficha sigue siendo un borrador hasta completar la inspección y los acuerdos del equipo.
-
----
-
 ## Referencias
 
-- [Situación 9 · Avisos a unificar o corregir](docs/referencias/situacion-09.md).
+- Consigna del laboratorio integrador (cátedra CD2026).
+- [Properati Argentina Dataset (Kaggle)](https://www.kaggle.com/datasets/alejandroczernikier/properati-argentina-dataset).
 - [Properati: la organización](docs/referencias/organizacion.md).
-- [Consigna de la Entrega 0](docs/referencias/entrega-0.md).
-- [Descripción del paquete de fuentes](docs/referencias/datos.md).
-- [Procedencia de las copias de referencia](docs/referencias/ORIGENES.md).
+- [Situación 9 · Avisos a unificar o corregir](docs/referencias/situacion-09.md).

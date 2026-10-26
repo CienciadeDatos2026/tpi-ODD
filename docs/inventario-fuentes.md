@@ -2,9 +2,7 @@
 
 **Estado:** pendiente de descarga y apertura de archivos.
 
-**Origen del listado:** [descripción del paquete](referencias/datos.md), [contexto](referencias/organizacion.md) y [caso 9](referencias/situacion-09.md).
-
-**Paquete:** [carpeta oficial de Drive](https://drive.google.com/drive/folders/1zRz_h36X5IwhA4EyRjUIQQyO55HliNsn).
+**Origen del listado:** [descripción de las fuentes](../data/README.md), [contexto](referencias/organizacion.md) y [caso 9](referencias/situacion-09.md).
 
 **Ubicación local acordada para el proyecto:** `data/0-raw/`, según [la guía de capas](../data/README.md).
 

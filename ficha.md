@@ -2,7 +2,7 @@
 
 **Estado:** borrador de trabajo; pendiente de reconocimiento de las fuentes y revisión del equipo.
 
-**Base:** [situación 9](docs/referencias/situacion-09.md), [contexto de Properati](docs/referencias/organizacion.md) y [consigna E0](docs/referencias/entrega-0.md).
+**Base:** [situación 9](docs/referencias/situacion-09.md) y [contexto de Properati](docs/referencias/organizacion.md).
 
 Los objetivos que siguen son una propuesta del equipo a partir del caso. Las observaciones sobre los datos se completarán al abrir los archivos; los relatos del contexto todavía no son hallazgos.
 
