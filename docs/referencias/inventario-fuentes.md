@@ -2,9 +2,9 @@
 
 **Estado:** pendiente de descarga y apertura de archivos.
 
-**Origen del listado:** [descripción de las fuentes](../data/README.md), [contexto](referencias/organizacion.md) y [caso 9](referencias/situacion-09.md).
+**Origen del listado:** [descripción de las fuentes](../../data/README.md), [contexto](organizacion.md) y [caso 9](situacion-09.md).
 
-**Ubicación local acordada para el proyecto:** `data/0-raw/`, según [la guía de capas](../data/README.md).
+**Ubicación local acordada para el proyecto:** `data/0-raw/`, según [la guía de capas](../../data/README.md).
 
 Los nombres y formatos siguientes son los anunciados por la cátedra. No se pudo listar el Drive desde las herramientas de esta sesión y no hay archivos del paquete en el repositorio. No se conocen todavía sus columnas, cantidades de filas ni rangos temporales reales.
 

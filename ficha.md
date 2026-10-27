@@ -1,61 +1,100 @@
-# Ficha del equipo · Entrega 0
-
-**Estado:** borrador de trabajo; pendiente de reconocimiento de las fuentes y revisión del equipo.
-
-**Base:** [situación 9](docs/referencias/situacion-09.md) y [contexto de Properati](docs/referencias/organizacion.md).
-
-Los objetivos que siguen son una propuesta del equipo a partir del caso. Las observaciones sobre los datos se completarán al abrir los archivos; los relatos del contexto todavía no son hallazgos.
-
-## 1. Equipo
+## Equipo
 
 - **Nombre del equipo:** ODD · O'Reilly-Driven Decision.
 - **Equipo:** 9.
 - **Situación:** 9 · Avisos a unificar o corregir.
 - **Área:** Calidad del catálogo.
 
-| Integrante | Usuario de GitHub | Responsabilidad inicial |
+## 1. El problema en nuestras palabras
+
+La responsable del catálogo tiene que decidir qué avisos son la misma propiedad y conviene unificar, qué inmobiliarias republican avisos para que parezcan nuevos y qué avisos tienen datos que se contradicen. Entran avisos todos los días por tres caminos (carga manual, feed automático de las inmobiliarias grandes y planillas de la red del NEA). El control de republicaciones es mensual.
+
+Hoy el área es un equipo de pocas personas frente a cientos de miles de avisos: revisa denuncias de usuarios y no puede revisar todo a mano. Ningún camino de ingreso verifica si la propiedad ya estaba publicada. Entonces el comprador ve la misma propiedad repetida con precios distintos, las inmobiliarias que publican bien quedan abajo, y si se unifica mal una inmobiliaria pierde una publicación por la que paga. Tampoco hay pruebas sólidas para sancionar, y el área legal las exige.
+
+## 2. El problema como problema de datos
+
+El pedido combina tres problemas: resolución de entidades (identificar la misma propiedad), detección de secuencias de republicación y detección de contradicciones entre los campos y el texto. El principal es el de duplicados, porque los otros dos dependen de saber qué avisos son la misma propiedad.
+
+| Problema | Entidad | Qué queremos estimar o descubrir |
 | --- | --- | --- |
-| Araujo, Sabrina | Pendiente | Pendiente |
-| Ferrazzano, Máximo Agustín | Pendiente | Pendiente |
-| Kozak Riehme, Paula | Pendiente | Pendiente |
-| Leconte, Santiago | Pendiente | Pendiente |
-| Rodríguez Scornik, Matías | Pendiente | Pendiente |
+| **Duplicados** | Par de avisos (después se agrupan en una propiedad) | Si ambos avisos son la misma unidad física, con la evidencia que lo respalda |
+| **Republicación** | Secuencia de baja y alta de una propiedad por una misma inmobiliaria | Si es una republicación, y si hay un motivo legítimo que la explique. La intención de engañar se verifica aparte |
+| **Contradicciones** | Un aviso y sus afirmaciones sobre cada atributo | Qué afirmaciones son incompatibles, dónde aparecen y qué dato hay que verificar |
 
-## 2. El pedido, con nuestras palabras
+**"Misma propiedad" = la misma unidad inmobiliaria física.** Compartir edificio, dirección o coordenadas es evidencia parcial: no alcanza para decir que dos departamentos son la misma unidad. Casos que tratamos con cuidado: la misma unidad en venta y en alquiler (se relacionan, pero no se unifican), unidades parecidas dentro de un mismo edificio y lotes (nunca se unifican de forma automática).
 
-La responsable del catálogo necesita reconocer avisos de una misma propiedad aunque provengan de fuentes o inmobiliarias diferentes, detectar posibles republicaciones y encontrar contradicciones dentro de cada publicación. Hoy la revisión manual no alcanza y los compradores ven información repetida o inconsistente; al mismo tiempo, unificar propiedades distintas puede quitar una publicación legítima. Proponemos asistir la revisión con casos priorizados y evidencia verificable que permita justificar cada decisión.
+**Momento de la predicción.** Los tres controles se hacen cuando el aviso entra (se registra una nueva alta), con lo que se sabe hasta ese momento:
 
-## 3. El problema de datos
+- **Duplicados:** el aviso nuevo se compara contra los avisos activos. No necesita ventana de tiempo.
+- **Republicación:** se mira si la misma propiedad fue dada de baja antes por la misma inmobiliaria, dentro de una ventana sospechosa que calibramos con el historial de publicación (valor provisorio: 30 días).
+- **Contradicciones:** se revisa el aviso contra sí mismo (título, ficha y descripción). No necesita ventana de tiempo.
 
-El pedido combina resolución de entidades (identificar una misma propiedad), detección de secuencias de republicación y detección de contradicciones entre campos y texto.
+## 3. El costo de equivocarse
 
-**Unidad de análisis:** se conservará cada registro de aviso con su fuente e identificador original. Para duplicados se evaluarán pares de avisos y, más adelante, grupos de una misma propiedad; para republicaciones, secuencias de avisos y eventos de una inmobiliaria; para contradicciones, un aviso y sus afirmaciones sobre cada atributo.
+- **Falso positivo (unificar avisos distintos):** la inmobiliaria pierde una publicación paga y reclama. Es el error más caro.
+- **Falso negativo (dejar duplicados):** el comprador sigue viendo repetidos. Pesa menos por caso.
+- **Señalar como republicación algo legítimo:** riesgo legal. Una alerta no prueba una infracción; sancionar requiere evidencia que resista una discusión.
 
-**Qué queremos estimar o encontrar:**
+Priorizamos evitar que se unifiquen propiedades distintas, aunque queden duplicados sin resolver. Trabajamos con tres zonas: unificación automática (solo con confianza muy alta), revisión humana de los casos dudosos y no unificar. El primer prototipo no automatiza: manda las sugerencias a revisión, hasta validar el umbral.
 
-- Si dos avisos corresponden a la misma unidad física, con evidencia que los respalde y casos que requieran revisión.
-- Si una secuencia de bajas y altas puede ser una republicación de la misma propiedad. La intención de engañar debe verificarse por separado.
-- Si existen afirmaciones incompatibles sobre un atributo, indicando dónde aparecen y qué dato requiere verificación.
+**Cómo medimos si funciona** (las metas numéricas las acordamos con el área):
 
-**Definición propuesta de «misma propiedad»:** la misma unidad inmobiliaria física. Compartir edificio, dirección o coordenadas es evidencia parcial: no alcanza para afirmar que dos departamentos son la misma unidad. Falta acordar el tratamiento de lotes, unidades en pozo y operaciones diferentes sobre una misma propiedad.
+| Objetivo | Medida |
+| --- | --- |
+| Evitar unificaciones incorrectas | Precisión: de los pares que damos por iguales, cuántos lo son según la revisión |
+| No ocultar duplicados omitidos | Recall sobre un conjunto de evaluación delimitado (no sobre todos los duplicados del país) |
+| Encontrar contradicciones útiles | Proporción de alertas confirmadas, por atributo |
+| Reconocer republicaciones | Proporción de secuencias señaladas que se confirman, separando los motivos legítimos |
+| Ayudar a un equipo chico | Casos que llegan a revisión humana y casos confirmados por cada 100 revisados |
 
-**Cómo sabremos que funciona (métricas propuestas):**
+**Cómo obtenemos la evidencia.** No hay una lista de duplicados correctos, así que armamos una hoja de respuestas con técnicas distintas, y reportamos los resultados por separado:
 
-| Objetivo | Medida | Cómo se obtendría la evidencia |
-| --- | --- | --- |
-| Evitar unificaciones incorrectas | Precisión: de los pares propuestos como iguales, qué proporción corresponde a la misma unidad según revisión | Muestra etiquetada con evidencia, dos revisores y resolución de desacuerdos |
-| Detectar duplicados sin ocultar los omitidos | Recall sobre los duplicados identificados en un conjunto de evaluación delimitado | Revisar también pares descartados y una muestra independiente de las propuestas; documentar qué universo cubre |
-| Encontrar contradicciones útiles | Proporción de alertas confirmadas, separada por atributo | Comparar el campo, el fragmento de texto y la decisión de revisión |
-| Reconocer republicaciones | Proporción de secuencias señaladas que se confirman como republicación | Revisar eventos, identificadores y fechas; distinguir los motivos legítimos |
-| Ayudar a un equipo pequeño | Casos confirmados por cada 100 revisiones y tiempo mediano por revisión | Comparación futura contra una revisión manual con el mismo criterio |
+- **Etiquetado a mano (base):** dos integrantes revisan pares de avisos parecidos por separado y resuelven las diferencias. Incluimos casos fáciles, difíciles (como unidades distintas del mismo edificio) y de los tres caminos de ingreso.
+- **Copias fabricadas (complemento):** alteramos un poco avisos reales y vemos cuántas copias encuentra el método.
+- **Pares trampa (complemento):** unidades distintas que se parecen, para ver cuántas veces se unifican por error.
+- **Regla estricta (opcional):** si hace falta más volumen, marcamos como duplicados los pares casi idénticos. No se usa como única fuente para evaluar.
 
-No existe una lista de duplicados correctos en el paquete, según el caso. La muestra de evaluación deberá incluir casos difíciles (por ejemplo, unidades distintas del mismo edificio) y casos de las tres vías de ingreso. No se presentará el recall de una muestra de candidatos como si midiera todos los duplicados del país.
+El recall se mide sobre los pares que revisamos, no sobre todos los duplicados reales del catálogo: los que el método nunca propone como candidatos no los vemos.
 
-**Tolerancia al error:** priorizar evitar que se unifiquen propiedades diferentes. En el primer prototipo se propone revisión humana de las sugerencias; los umbrales y las condiciones de una futura automatización quedan pendientes de validación. Las métricas, sus metas numéricas y el costo aceptable de cada error deben acordarse con el área y la cátedra.
+## 4. Hipótesis
 
-**Qué resultado le serviría a quien lo pidió:** una cola de revisión con avisos relacionados, tipo de problema, prioridad, procedencia, evidencia y decisión registrada. Ejemplos de consultas futuras: «¿qué inmobiliarias republicaron más de cinco avisos este mes?» y «¿qué avisos tienen cantidades de ambientes contradictorias?». Una alerta por sí sola no demuestra una infracción.
+Estas afirmaciones guían el reconocimiento y deberán contrastarse con los datos; no son resultados.
 
-## 4. Alcance
+- La misma propiedad publicada por varias inmobiliarias comparte zona, superficie y ambientes, aunque el precio difiera algo.
+- Existen avisos de una misma unidad con identificadores diferentes entre vías de ingreso. Lo verificaríamos revisando pares de fuentes distintas con evidencia de que corresponden a la misma unidad física.
+- Los duplicados entre fuentes distintas son más difíciles de detectar que los de una misma fuente, por formatos y calidad distintos.
+- Algunas altas posteriores a una baja corresponden a la misma unidad e inmobiliaria, aunque cambie el identificador del aviso. Lo contrastaríamos con las secuencias del historial y la identidad de la propiedad.
+- Quien republica para subir en los resultados baja y vuelve a subir el mismo aviso en pocos días, con el mismo precio y de forma repetida. Un cambio real de precio o una corrección suele ser un motivo legítimo.
+- La republicación se concentra en pocas inmobiliarias.
+- Los errores más frecuentes en los avisos son los ambientes y la superficie.
+
+**Qué esperamos encontrar en los textos:**
+
+- Dirección, calle o nombre del edificio, piso o unidad, que ayudan a distinguir dos unidades del mismo edificio o a confirmar que dos avisos son el mismo.
+- Ambientes, superficie y precio mencionados en la descripción, que pueden contradecir la ficha.
+- Atributos ausentes en los campos estructurados que sí aparecen explícitamente en el título o la descripción. Lo verificaríamos comparando los campos incompletos con sus fragmentos de texto.
+- Descripciones copiadas casi textuales entre avisos de distintas inmobiliarias, o reescritas con pocos cambios en una republicación.
+- Expresiones como "reservado" o "precio rebajado" que explican bajas o cambios de precio.
+
+**Supuestos que necesitamos verificar para avanzar:**
+
+| Supuesto | Qué lo confirmaría o refutaría |
+| --- | --- |
+| Habrá atributos compartidos suficientes para comparar avisos de distintas fuentes | Esquemas, completitud de los campos y revisión de ejemplos del catálogo, el feed y la red del NEA |
+| Será posible relacionar al menos parte de los eventos del historial con los avisos | Correspondencias verificadas entre identificadores y fechas; registrar también los eventos que no se puedan vincular |
+
+## 5. Datos que no podemos usar
+
+Usarlos sería hacer trampa sin darnos cuenta, porque no existen en el momento en que el aviso entra:
+
+- Resultados de revisión humana, sanciones y descargos.
+- Reclamos posteriores, consultas, visitas, reservas, operaciones y navegación: ocurren después de publicar.
+- Bajas, altas y cambios de precio posteriores al momento de la predicción.
+- Los mismos campos con los que armamos etiquetas por reglas, como única señal del modelo: sería circular.
+- Al partir entrenamiento y evaluación, los avisos de un mismo grupo de duplicados deben quedar del mismo lado, o el modelo "ve" la respuesta.
+
+
+## 6. Alcance
 
 **Alcance establecido por el caso:** todo el país, integrando catálogo, feed de inmobiliarias y red del NEA. Se conservará la procedencia de cada registro y se documentarán las diferencias de cobertura entre fuentes.
 
@@ -63,27 +102,8 @@ No existe una lista de duplicados correctos en el paquete, según el caso. La mu
 
 **Recorte temporal:** pendiente de verificar fechas mínimas y máximas de cada fuente. El contexto informa que los sistemas internos llegan hasta el 31 de julio de 2026; eso no garantiza que todas las fuentes compartan período ni fecha de exportación.
 
-**Recorte operativo propuesto:** reconocer las tres entradas desde el comienzo. Se podrá trabajar con muestras para desarrollar y revisar, registrando su criterio y cobertura por fuente y región, sin reemplazar el alcance nacional del proyecto. Queda pendiente relevar tipos de inmueble y operaciones y justificar cómo se tratarán.
 
-**Entregable de esta etapa:** ficha, reconocimiento de fuentes y organización del equipo. La integración, el etiquetado de evaluación, los modelos y las herramientas de consulta se desarrollarán en las entregas correspondientes.
-
-## 5. Fuentes
-
-**Estado de inspección:** no se abrieron archivos del paquete. Los formatos y problemas mencionados a continuación provienen de la documentación, o son aspectos que proponemos verificar. El detalle se registrará en [el inventario](docs/inventario-fuentes.md).
-
-| Fuente | Para qué la necesitamos | Cómo se leería | Problemas que ya vimos al abrirla |
-| --- | --- | --- | --- |
-| `catalogo_avisos.csv` | Base de avisos y comparación entre atributos y texto | Lector de CSV; verificar separador, codificación y tipos | Pendiente de inspección |
-| `feed_inmobiliarias/` | Incorporar la vía automática y comparar sus avisos con las otras fuentes | Inspeccionar los JSON mencionados en el contexto, su estructura y los archivos mensuales | Pendiente de inspección |
-| `red_nea/` | Incorporar la vía regional dentro del alcance nacional | Inspeccionar planillas, hojas y encabezados | Pendiente de inspección |
-| `historial_publicacion.csv` | Reconstruir eventos y posibles republicaciones | Lector de CSV; verificar claves, eventos y fechas | Pendiente de inspección |
-| `crm_properati.sqlite` | Vincular publicaciones e inmobiliarias si hay claves utilizables | SQLite en modo de solo lectura; inspeccionar tablas y esquema | Pendiente de inspección |
-
-Se hará un reconocimiento básico de todas las demás fuentes del paquete, como pide E0. Su inclusión o descarte se justificará en el inventario. No se dan por confirmadas claves de unión por tener nombres parecidos.
-
-**Fuente externa:** por ahora no se identificó una necesidad concreta. Revisar después de conocer los datos. El caso menciona una política de publicación y el contexto indica que los documentos internos se publican antes de E4; su disponibilidad queda pendiente. Si una futura necesidad requiere scraping, la consigna lo limita a los sitios publicados por la cátedra.
-
-## 6. Preguntas que todavía no sabemos responder
+## 7. Preguntas que todavía no sabemos responder
 
 - ¿Qué campos permiten distinguir unidades dentro de un edificio? ¿Hay identificadores estables entre fuentes?
 - ¿Qué variaciones de tipo de operación, unidad o publicación se consideran duplicado para el área?
@@ -95,46 +115,50 @@ Se hará un reconocimiento básico de todas las demás fuentes del paquete, como
 - ¿Qué precisión mínima, carga de revisión y costo de error acepta el área?
 - ¿Cuándo estará disponible la política de publicación y qué evidencia exige para una intervención?
 
-Las dudas que afecten a varios equipos se pueden proponer como Issues para la cátedra, luego de la revisión del equipo.
 
-## 7. Forma de trabajo
+## 8. Qué datos necesitamos
 
-**Ramas y revisión (propuesta):** `main` como versión revisada; una rama por tarea y pull request con revisión de otra persona. Commits pequeños con un propósito concreto. Conservar los datos originales en `data/0-raw/` y registrar las transformaciones por capas cuando se implementen, según [la guía de datos](data/README.md).
+**Estado de inspección:** no se abrieron los archivos del paquete. Las rutas siguientes son las anunciadas y se ubican dentro de `data/0-raw/`; las columnas, tablas, hojas, cantidades y fechas reales siguen pendientes de verificación. Los problemas observados y los parámetros efectivos de lectura se registrarán en [el inventario](docs/referencias/inventario-fuentes.md).
 
-**Dónde y cómo se reúnen:** pendiente de acordar canal, frecuencia y horario.
-
-**Cómo se reparten las tareas (a asignar):**
-
-| Tarea de V0 | Responsable | Resultado verificable |
+| Fuente | Archivo o carpeta en `data/0-raw/` | Qué información necesitamos |
 | --- | --- | --- |
-| Leer caso y formular el pedido | Pendiente | Secciones 2–4 revisadas |
-| Reconocer catálogo y feed | Pendiente | Archivos, columnas, filas y fechas registrados |
-| Reconocer NEA, historial y CRM | Pendiente | Hojas/tablas y posibles relaciones registradas |
-| Reconocer el resto del paquete | Pendiente | Inventario completo y selección justificada |
-| Definir métricas, evidencia y riesgos | Pendiente | Criterios acordados y dudas identificadas |
-| Revisar documentación y entrega | Pendiente | Ficha completa, acceso de cátedra verificado y tag E0 |
+| Catálogo de avisos | `catalogo_avisos.csv` | Identificadores, ubicación, superficie, ambientes, precio y moneda, tipo de propiedad, operación, título y descripción |
+| Avisos del sistema anterior, si existen como fuente separada | Archivo por confirmar: el inventario no anuncia un CSV separado de avisos históricos | Los mismos atributos del catálogo y su correspondencia con el esquema actual |
+| Feed de inmobiliarias | `feed_inmobiliarias/`; nombres de archivos mensuales por confirmar | Atributos comparables a los del catálogo, identificador original e inmobiliaria de origen |
+| Red regional del NEA | `red_nea/`; nombres de planillas por confirmar | Atributos comparables a los del catálogo, ubicación y procedencia regional |
+| Historial de publicación | `historial_publicacion.csv` | Identificador del aviso, tipos de evento, altas, bajas, cambios de precio y fechas; vínculo con la inmobiliaria si está disponible |
+| Inmobiliarias y publicaciones del CRM | `crm_properati.sqlite`; nombres de tablas por confirmar | Identificadores y vínculos entre publicaciones e inmobiliarias; plan y fechas de alta y baja si están disponibles |
 
-## 8. Riesgos
+Todos los avisos pasan a un esquema común que conserva la fuente de origen y el identificador original. No damos por confirmada una clave de unión por tener el mismo nombre en dos fuentes. Para comparar precios y superficies también verificamos moneda, unidades, tipo de operación y fecha de observación.
 
-| Riesgo | Qué haríamos |
+**A evaluar:** captaciones en `crm_properati.sqlite` (si permiten vincular propiedades captadas por distintas inmobiliarias) y `reclamos.csv` (solo para medir si bajan las quejas relacionadas con el catálogo, nunca como variable de entrada al publicar).
+
+**Descartadas inicialmente del modelo:** `usuarios.csv`, `navegacion/`, `campanias.csv`, `emprendimientos/` y `plan_obras_nea.csv`, sin uso directo previsto en este prototipo; `consultas/` y las tablas de visitas, reservas y operaciones de `crm_properati.sqlite`, porque sus eventos posteriores no están disponibles al dar de alta un aviso. Se hará igualmente un reconocimiento básico de todas las fuentes del paquete, como pide E0, y se justificará su inclusión o descarte en el inventario.
+
+**Documentos internos y fuentes externas:** la política de publicación, los protocolos y el manual de tasación se anuncian para antes de la entrega 4; sus archivos y ubicación están pendientes de publicación. La política se incorporaría al RAG para recuperar reglas, sanciones y derecho a descargo. Por ahora no identificamos una necesidad concreta de fuentes externas; la revisaremos después de conocer los datos.
+
+**Gold esperada:**
+
+| Tabla | Una fila por |
 | --- | --- |
-| Unificar unidades distintas del mismo edificio | Exigir más evidencia que dirección o coordenadas, incluir estos casos en la evaluación y derivar lo dudoso a revisión |
-| No contar con etiquetas confiables | Construir una muestra revisada por dos personas, registrar evidencias y desacuerdos y reservar una parte para evaluación |
-| Omitir avisos que no llegan al catálogo desde abril de 2026 | Relevar e integrar feed y NEA, verificando la cobertura real por fuente |
-| Confundir cambios temporales o de moneda con contradicciones | Conservar fechas, operación, moneda y versiones antes de comparar |
-| Tratar una republicación como prueba de mala conducta | Separar el evento observado, su posible motivo y la política aplicable |
-| Perder procedencia al normalizar datos | Conservar el registro original, su identificador, archivo de origen y las reglas aplicadas |
-| No poder revisar todos los pares posibles a escala nacional | Proponer generación de candidatos en etapas posteriores y evaluar los casos que pueda omitir |
-| Dejar fuera regiones o fuentes al muestrear | Registrar cobertura y revisar ejemplos de las tres vías de ingreso |
+| `avisos_unificados` | Aviso, con su fuente, grupo y propiedad canónica |
+| `pares_candidatos` | Par de avisos, con score y zona de decisión |
+| `eventos_republicacion` | Secuencia baja → alta, con inmobiliaria, fechas, diferencia de precio y evidencia |
+| `flags_contradiccion` | Aviso y atributo, con fragmento de texto y severidad |
+| `resumen_inmobiliaria_mes` | Inmobiliaria y mes, con republicaciones y duplicados |
 
-## 9. Supuestos e hipótesis iniciales
+## 9. Cinco preguntas de la gerencia
 
-Estas afirmaciones guían el reconocimiento y deberán contrastarse; no son resultados.
+1. ¿Qué inmobiliarias republicaron más de cinco avisos este mes?
+2. ¿Cuántos avisos activos son la misma propiedad publicada más de una vez, y de qué fuente vienen?
+3. ¿Qué avisos tienen cantidades de ambientes o superficies contradictorias entre el título, la ficha y la descripción?
+4. ¿Qué avisos de esta semana necesitan que los revise una persona?
+5. ¿Qué dice la política de publicación sobre las sanciones y el derecho a descargo para una inmobiliaria que republica?
 
-| Tipo | Afirmación | Qué la confirmaría o refutaría |
-| --- | --- | --- |
-| Supuesto | Habrá atributos compartidos suficientes para comparar avisos de distintas fuentes | Esquemas, completitud de esos campos y revisión de ejemplos |
-| Supuesto | Será posible relacionar al menos parte de los eventos del historial con los avisos | Correspondencias verificadas entre identificadores y fechas |
-| Hipótesis | Existen avisos de una misma unidad con identificadores diferentes entre vías de ingreso | Pares de fuentes distintas confirmados mediante revisión |
-| Hipótesis | Parte de los avisos con datos estructurados incompletos contiene esos atributos en el texto | Contraste de campos y fragmentos explícitos de título/descripción |
-| Hipótesis | Algunas altas posteriores a una baja corresponden a la misma unidad e inmobiliaria | Secuencias temporales con identidad de propiedad confirmada, diferenciadas de casos legítimos |
+---
+
+## Diagrama de flujo de datos
+
+El diagrama representa el flujo previsto para las siguientes entregas. El primer prototipo envía las sugerencias a revisión humana; la unificación automática queda sujeta a validar los umbrales. La entrada del sistema anterior requiere confirmar si existe un archivo separado y los documentos internos se incorporarán cuando la cátedra los publique, antes de E4. La evidencia para una eventual sanción deberá revisarse según la política de publicación.
+
+![Diagrama de flujo de datos: fuentes de avisos, historial e inmobiliarias hacia bronze, silver y gold, con salidas de unificación, revisión humana y evidencia para sanción](docs/imagenes/diagrama-flujo-datos.jpeg)

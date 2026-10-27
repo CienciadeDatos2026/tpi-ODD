@@ -22,8 +22,6 @@
 4. Leconte, Santiago.
 5. Rodríguez Scornik, Matías.
 
-La organización, los usuarios de GitHub y las responsabilidades se documentan en [ficha.md](ficha.md).
-
 ---
 
 ## Qué problema resolvemos
@@ -38,13 +36,10 @@ Trabajamos con **alcance nacional** y distinguimos tres problemas:
 - **Republicaciones:** reconstruir secuencias de bajas y altas de una misma propiedad, diferenciando el evento observado de su posible motivo.
 - **Contradicciones:** contrastar datos estructurados con afirmaciones del título y la descripción.
 
-El detalle del pedido, las métricas propuestas, el alcance y los riesgos está en [la ficha del equipo](ficha.md).
-
 ---
 
 ## Entregas del laboratorio
 
-Esta es la hoja de ruta inicial. Las actividades y los artefactos de V1–V5 son una propuesta que se ajustará a cada consigna. Las fechas y los formatos de presentación quedan a confirmar con la cátedra.
 
 | Versión | Etapa | Resultado previsto para el caso 9 | Estado | Documentación o artefacto |
 | --- | --- | --- | --- | --- |
@@ -55,7 +50,6 @@ Esta es la hoja de ruta inicial. Las actividades y los artefactos de V1–V5 son
 | `v4` | Text-to-SQL y RAG | Consultas sobre avisos y recuperación de políticas disponibles | Pendiente | Consultas y componentes de recuperación |
 | `v5` | Agentes | Asistencia al flujo de revisión de casos | Pendiente | Integración y demostración del sistema |
 
-**Entrega actual:** V0 corresponde a la **Entrega 0**. La consigna pide el tag **`E0`** sobre el commit con la ficha completa.
 
 ---
 
@@ -67,9 +61,10 @@ Esta es la hoja de ruta inicial. Las actividades y los artefactos de V1–V5 son
 ├── ficha.md                        # Entrega 0; borrador en revisión
 ├── .gitignore
 ├── docs/
-│   ├── inventario-fuentes.md        # Reconocimiento de las fuentes
-│   ├── decisiones.md               # Acuerdos y cuestiones pendientes
-│   └── referencias/                # Contexto de Properati y escenario 9
+│   └── referencias/                # Contexto y reconocimiento de fuentes
+│       ├── situacion-09.md          # Escenario 9
+│       ├── organizacion.md         # Contexto de Properati
+│       └── inventario-fuentes.md    # Reconocimiento de las fuentes
 ├── data/
 │   ├── README.md                   # Fuentes, capas y reglas de uso
 │   ├── 0-raw/                      # Fuentes originales
@@ -82,7 +77,6 @@ Esta es la hoja de ruta inicial. Las actividades y los artefactos de V1–V5 son
 └── slides/                         # Presentaciones y demostraciones
 ```
 
-La [guía de datos](data/README.md) detalla el propósito de cada capa. Se versionan su README y los marcadores de las carpetas; los datos originales y transformados permanecen locales.
 
 ### Cómo se comunican las etapas
 
@@ -95,20 +89,15 @@ La [guía de datos](data/README.md) detalla el propósito de cada capa. Se versi
 | V2/V3 → revisión e integración | Candidatos, modelos y evidencias de duplicados o contradicciones | `data/3-gold/` y `artifacts/` |
 | V4 → V5 | Consultas y recuperación de documentos internos disponibles | `src/` y `artifacts/` |
 
-Los intercambios entre notebooks se harán mediante archivos con entradas y salidas documentadas. El código reutilizable se ubicará en `src/`.
-
 ---
 
 ## Datos · estado actual
 
 - **Fuente:** paquete de Properati provisto por la cátedra.
-- **Ubicación local:** `data/0-raw/`, conservando los nombres y las subcarpetas del paquete.
 - **Fuentes principales:** `catalogo_avisos.csv`, `feed_inmobiliarias/` y `red_nea/`.
 - **Complementarias propuestas:** `historial_publicacion.csv` y `crm_properati.sqlite`, sujetas a inspección.
 - **Cobertura:** nacional; fechas, formatos efectivos y cantidades pendientes de verificar por fuente.
 - **Estado:** los archivos del paquete todavía no se incorporaron al entorno local del proyecto.
-
-El listado completo del paquete está en [data/README.md](data/README.md). Las observaciones reales de apertura se completarán en [el inventario](docs/inventario-fuentes.md).
 
 ---
 
@@ -132,3 +121,4 @@ Definir el entorno de Python y registrar las dependencias efectivamente utilizad
 - [Properati Argentina Dataset (Kaggle)](https://www.kaggle.com/datasets/alejandroczernikier/properati-argentina-dataset).
 - [Properati: la organización](docs/referencias/organizacion.md).
 - [Situación 9 · Avisos a unificar o corregir](docs/referencias/situacion-09.md).
+- [Inventario inicial de fuentes](docs/referencias/inventario-fuentes.md).

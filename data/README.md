@@ -12,14 +12,13 @@ El paquete reúne fuentes de Properati que provienen de sistemas distintos, con 
 
 ## Capas medallion
 
-| Carpeta | Rol | ¿En Git? |
-| --- | --- | --- |
-| `0-raw/` | Fuentes tal como llegan | Solo `.gitkeep`; archivos originales locales |
-| `1-bronze/` | Ingesta cruda o casi cruda | Solo `.gitkeep`; datos locales |
-| `2-silver/` | Datos limpios, tipados y unificados | Solo `.gitkeep`; datos locales |
-| `3-gold/` | Tablas para el análisis del escenario 9 | Solo `.gitkeep`; datos locales |
+| Carpeta | Rol |
+| --- | --- |
+| `0-raw/` | Fuentes tal como llegan |
+| `1-bronze/` | Ingesta cruda o casi cruda |
+| `2-silver/` | Datos limpios, tipados y unificados |
+| `3-gold/` | Tablas para el análisis del escenario 9 |
 
-Se versionan este README y los marcadores de las cuatro carpetas. Los datos y sus transformaciones quedan excluidos mediante `.gitignore`.
 
 ## 0-raw · fuentes originales
 
@@ -67,7 +66,7 @@ Las carpetas están preparadas, pero todavía no se descargaron ni inspeccionaro
 Para continuar:
 
 1. Descargar el paquete en `data/0-raw/`.
-2. Reconocer todas las fuentes y completar [el inventario](../docs/inventario-fuentes.md) con columnas, cantidades, fechas y problemas observados.
+2. Reconocer todas las fuentes y completar [el inventario](../docs/referencias/inventario-fuentes.md) con columnas, cantidades, fechas y problemas observados.
 3. Confirmar cuáles aportan al caso y actualizar [ficha.md](../ficha.md).
 4. Definir lectores, esquemas, relaciones y transformaciones con la consigna V1.
 
@@ -82,5 +81,3 @@ La documentación del paquete no incluye un diccionario de datos. Su construcci�
 - Conservar la procedencia al integrar registros y al generar evidencias.
 - Mantener los datos y sus transformaciones fuera de Git; versionar documentación y código.
 - Registrar modelos, índices y otras salidas de ejecución en `artifacts/`, también local.
-
-Los acuerdos se registran en [decisiones.md](../docs/decisiones.md).
