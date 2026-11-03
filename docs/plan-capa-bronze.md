@@ -5,7 +5,7 @@
 - **Situación:** 9 · Avisos a unificar o corregir
 - **Área:** Calidad del catálogo
 - **Rama de Trabajo:** `feat/capa-bronze`
-- **Estado:** Planificación formal · Pendiente de confirmación para implementación
+- **Estado:** Planificación formal · Ajustada con recomendaciones técnicas de ingesta
 
 ---
 
@@ -20,13 +20,15 @@ flowchart LR
         R2["feed_inmobiliarias/ (*.json)"]
         R3["red_nea/ (*.xlsx)"]
         R4["historial_publicacion.csv"]
-        R5["crm_properati.sqlite"]
+        R5["crm_properati.sqlite (inmobiliarias, publicaciones, captaciones)"]
+        R6["reclamos.csv (A evaluar)"]
+        R7["avisos_historicos.csv (si existe)"]
     end
 
     subgraph Engine ["Motor de Ingesta Bronze"]
-        D1["DuckDB (Vectorizado en memoria)"]
+        D1["DuckDB (Vectorizado, all_varchar=true)"]
         P1["Python / OpenPyXL (Lector Excel)"]
-        M1["Audit & Lineage Injector (SHA-256)"]
+        M1["Audit & Lineage (batch_id único, SHA-256 nativo)"]
     end
 
     subgraph Bronze ["data/1-bronze/ (Apache Parquet)"]
@@ -36,6 +38,9 @@ flowchart LR
         B4["bronze_historial_publicacion.parquet"]
         B5["bronze_crm_inmobiliarias.parquet"]
         B6["bronze_crm_publicaciones.parquet"]
+        B7["bronze_crm_captaciones.parquet"]
+        B8["bronze_reclamos.parquet (si existe)"]
+        B9["bronze_avisos_historicos.parquet (si existe)"]
         MF["ingestion_manifest.json"]
     end
 
@@ -44,16 +49,19 @@ flowchart LR
     R3 --> P1
     R4 --> D1
     R5 --> D1
+    R6 --> D1
+    R7 --> D1
 
     D1 & P1 --> M1
-    M1 --> B1 & B2 & B3 & B4 & B5 & B6 & MF
+    M1 --> B1 & B2 & B3 & B4 & B5 & B6 & B7 & B8 & B9 & MF
 ```
 
 ### 1.1. Principios Rectores
 1. **Fidelidad Absoluta (As-Is):** No se realiza limpieza, conversión de tipos de negocio, imputación de nulos ni filtrado de anomalías. Los datos se capturan tal cual llegan.
-2. **Formato Estándar de Almacenamiento (Apache Parquet):** Se unifica el almacenamiento a nivel físico en archivos Parquet (compresión ZSTD o Snappy). Esto reduce el espacio en disco, permite lecturas columnares de altísima velocidad y facilita la inspección de esquemas sin re-parsear archivos de texto o binarios propietarios.
-3. **Trazabilidad y Linaje Técnico:** Cada fila ingestada incorpora metadatos de auditoría que garantizan reproducibilidad e identifican con precisión su archivo de origen.
-4. **Idempotencia:** Re-ejecutar el proceso de ingesta sobre los mismos datos en crudo debe producir exactamente el mismo resultado y los mismos hashes de verificación.
+2. **Preservación Robusta de Tipos Crudos (`all_varchar=true`):** Para evitar fallos en archivos masivos con calidad irregular (como `catalogo_avisos.csv` de ~900 MB), la lectura en Bronze se efectúa con `all_varchar=true`. Esto garantiza que **el 100% de las filas se ingesten sin romperse por inferencias fallidas** (ej. textos como `"Consultar"` o `"120m2"` en columnas inicialmente numéricas). El casteo seguro (`TRY_CAST`) y la tipificación estricta corresponden a la capa Silver.
+3. **Formato Estándar de Almacenamiento (Apache Parquet):** Se unifica el almacenamiento a nivel físico en archivos Parquet (compresión ZSTD o Snappy). Esto reduce el espacio en disco, permite lecturas columnares de altísima velocidad y facilita la inspección de esquemas sin re-parsear archivos de texto o binarios propietarios.
+4. **Trazabilidad y Linaje Técnico:** Cada fila ingestada incorpora metadatos de auditoría que garantizan reproducibilidad e identifican con precisión su archivo de origen.
+5. **Idempotencia y Eficiencia:** Re-ejecutar el proceso de ingesta sobre los mismos datos en crudo produce exactamente el mismo resultado y hashes de verificación, calculados de forma vectorial sin degradar la memoria ni el tiempo de CPU.
 
 ### 1.2. Delimitación Estricta: Qué NO Pertenece a Bronze
 Para evitar sobrepasar las responsabilidades de la capa Bronze (las cuales serán abordadas en la rama posterior de la capa Silver):
@@ -68,26 +76,26 @@ Para evitar sobrepasar las responsabilidades de la capa Bronze (las cuales será
 
 ## 2. Fuentes a Incorporar y Estrategia de Ingesta
 
-Conforme a lo especificado en la [ficha técnica](ficha.md) y las directivas del área, se incorporan cinco fuentes principales desde `data/0-raw/`:
-
 ### 2.1. `catalogo_avisos.csv` (~900 MB)
 - **Naturaleza:** Archivo masivo plano delimitado por comas con el histórico nacional de publicaciones de Properati.
 - **Herramienta de Ingesta:** **DuckDB**.
-- **Estrategia Técnica:**
-  - Uso del lector multihilo optimizado `read_csv_auto()` de DuckDB, permitiendo procesar los ~900 MB con bajo consumo de memoria RAM mediante *streaming* directo.
-  - Inyección de columnas de auditoría técnica en la consulta de extracción.
-  - Exportación directa a Parquet:
-    ```sql
-    COPY (
-        SELECT 
-            *,
-            'catalogo_avisos.csv' AS _source_file,
-            'catalogo' AS _source_system,
-            CURRENT_TIMESTAMP AS _ingestion_timestamp,
-            uuid() AS _batch_id
-        FROM read_csv_auto('data/0-raw/catalogo_avisos.csv', all_varchar=false, ignore_errors=false)
-    ) TO 'data/1-bronze/bronze_catalogo_avisos.parquet' (FORMAT PARQUET, COMPRESSION ZSTD);
-    ```
+- **Ajustes Técnicos Clave:**
+  1. **`all_varchar=true`:** DuckDB infiere tipos leyendo las primeras filas; si en filas avanzadas aparecen cadenas de texto en columnas supuestamente numéricas, la ingesta falla. Con `all_varchar=true`, el 100% de las filas ingresa intacto.
+  2. **`_batch_id` como constante inyectada:** Se genera `batch_id = str(uuid.uuid4())` una sola vez en Python al iniciar la corrida y se inyecta como constante literal en el query. Esto evita que `uuid()` genere 850.000 identificadores distintos que arruinen la compresión por diccionario en Parquet.
+  3. **`_record_hash` nativo en DuckDB:** Se calcula vectorialmente en SQL con `sha256(concat_ws('|', COLUMNS(*)))`, evitando iterar fila por fila en Python.
+- **Consulta de Extracción:**
+  ```sql
+  COPY (
+      SELECT 
+          *,
+          'catalogo_avisos.csv' AS _source_file,
+          'catalogo' AS _source_system,
+          CURRENT_TIMESTAMP AS _ingestion_timestamp,
+          '{batch_id}' AS _batch_id,
+          sha256(concat_ws('|', COLUMNS(*))) AS _record_hash
+      FROM read_csv_auto('data/0-raw/catalogo_avisos.csv', all_varchar=true, ignore_errors=false)
+  ) TO 'data/1-bronze/bronze_catalogo_avisos.parquet' (FORMAT PARQUET, COMPRESSION ZSTD);
+  ```
 - **Salida:** `data/1-bronze/bronze_catalogo_avisos.parquet`.
 
 ---
@@ -97,8 +105,8 @@ Conforme a lo especificado en la [ficha técnica](ficha.md) y las directivas del
 - **Herramienta de Ingesta:** DuckDB (`read_json_auto`) complementado con Python para preservación de estructuras anidadas.
 - **Estrategia Técnica:**
   - Lectura de todos los archivos `feed_inmobiliarias/*.json`.
-  - Para asegurar que no se pierdan atributos ante cambios imprevistos de esquema entre inmobiliarias o meses, se preservan las columnas reconocidas junto con una columna `_raw_payload_json` (con el texto original del objeto JSON).
-  - Estampado del nombre del archivo mensual (`_source_file`) para preservar la dimensión temporal del feed.
+  - Se preservan las columnas extraídas junto con `_raw_payload_json` (payload crudo completo) para no perder atributos anidados ante cambios de esquema entre inmobiliarias o meses.
+  - Inyección del `_batch_id` constante de la corrida y `_source_file` con el archivo mensual correspondiente.
 - **Salida:** `data/1-bronze/bronze_feed_inmobiliarias.parquet`.
 
 ---
@@ -107,10 +115,10 @@ Conforme a lo especificado en la [ficha técnica](ficha.md) y las directivas del
 - **Naturaleza:** Archivos Excel (`.xlsx`) con múltiples hojas, cargados manualmente por la red regional del Nordeste Argentino.
 - **Herramienta de Ingesta:** Python (`openpyxl` / `polars`).
 - **Estrategia Técnica:**
-  - Iteración sistemática sobre los libros de trabajo y la totalidad de sus hojas (sin asumir nombres de solapas fijos ni estructuras preestablecidas).
-  - Captura del contenido en formato tabular preservando los tipos implícitos de celda.
-  - Normalización técnica de encabezados: eliminación de espacios en blanco al inicio/final o saltos de línea en los nombres de columnas para permitir persistencia en Parquet (sin alterar los datos de las celdas).
-  - Adición de metadatos de contexto: `_source_file`, `_sheet_name` y `_ciudad_origen` (derivada de la ruta o nombre del archivo/hoja).
+  - Iteración sistemática sobre los libros de trabajo y la totalidad de sus hojas.
+  - Captura del contenido en formato tabular preservando tipos de celda e ingesta en modo texto seguro.
+  - Normalización técnica exclusiva de nombres de columnas (eliminación de espacios en blanco al inicio/final o saltos de línea para compatibilidad con Parquet).
+  - Adición de metadatos de contexto: `_source_file`, `_sheet_name`, `_ciudad_origen`, `_batch_id` y `_record_hash`.
 - **Salida:** `data/1-bronze/bronze_red_nea.parquet`.
 
 ---
@@ -119,43 +127,52 @@ Conforme a lo especificado en la [ficha técnica](ficha.md) y las directivas del
 - **Naturaleza:** Archivo CSV que registra los eventos del ciclo de vida de los avisos (altas, bajas, reactivaciones y modificaciones de precio).
 - **Herramienta de Ingesta:** DuckDB.
 - **Estrategia Técnica:**
-  - Ingesta rápida mediante DuckDB preservando el orden secuencial de los eventos y tipos de datos numéricos y de fechas.
-  - Inyección de metadatos de linaje (`_source_file`, `_source_system`, `_ingestion_timestamp`).
+  - Ingesta mediante DuckDB con `all_varchar=true` para garantizar lectura completa sin riesgo de fallas por formatos de fecha o identificadores alfanuméricos inconsistentes.
+  - Inyección de metadatos de linaje (`_source_file`, `_source_system`, `_ingestion_timestamp`, `_batch_id`, `_record_hash`).
 - **Salida:** `data/1-bronze/bronze_historial_publicacion.parquet`.
 
 ---
 
-### 2.5. `crm_properati.sqlite` (Tablas: Inmobiliarias y Publicaciones)
-- **Naturaleza:** Base de datos relacional interna SQLite con el registro de inmobiliarias clientes, sus planes contratados y las publicaciones asociadas.
+### 2.5. `crm_properati.sqlite` (Inmobiliarias, Publicaciones y Captaciones)
+- **Naturaleza:** Base de datos relacional interna SQLite con inmobiliarias clientes, planes contratados, publicaciones y captaciones.
 - **Herramienta de Ingesta:** DuckDB (extensión SQLite) o conector `sqlite3` de Python en modo estricto de solo lectura (`mode=ro`).
-- **Estrategia Técnica:**
-  - Conexión no invasiva que garantiza que la base original en `0-raw` permanezca intacta:
-    ```sql
-    INSTALL sqlite;
-    LOAD sqlite;
-    ATTACH 'data/0-raw/crm_properati.sqlite' AS crm_db (TYPE SQLITE, READ_ONLY);
-    ```
-  - Extracción individual de las dos tablas solicitadas:
-    1. Tabla `inmobiliarias` $\rightarrow$ `data/1-bronze/bronze_crm_inmobiliarias.parquet`.
-    2. Tabla `publicaciones` $\rightarrow$ `data/1-bronze/bronze_crm_publicaciones.parquet`.
-  - Agregado de metadatos técnicos de auditoría en ambas tablas.
+- **Ajuste Clave:** Conforme a la [ficha técnica](ficha.md), además de `inmobiliarias` y `publicaciones`, se incorpora la tabla **`captaciones`** (y cualquier otra tabla disponible como `asesores`) para evitar reabrir la capa Bronze en etapas posteriores:
+  - `data/1-bronze/bronze_crm_inmobiliarias.parquet`
+  - `data/1-bronze/bronze_crm_publicaciones.parquet`
+  - `data/1-bronze/bronze_crm_captaciones.parquet`
+- **Estrategia:**
+  ```sql
+  INSTALL sqlite;
+  LOAD sqlite;
+  ATTACH 'data/0-raw/crm_properati.sqlite' AS crm_db (TYPE SQLITE, READ_ONLY);
+  ```
+
+---
+
+### 2.6. Fuentes Complementarias y Pendientes de `ficha.md`
+Para asegurar cobertura total desde Bronze sin retrabajo futuro:
+1. **`reclamos.csv` (A evaluar en `ficha.md`):**
+   - Si el archivo existe en `data/0-raw/`, se ingesta preventivamente con DuckDB (`all_varchar=true`) a `data/1-bronze/bronze_reclamos.parquet`. Ingestar una tabla pequeña toma 1 segundo y deja los datos listos para validar si las inmobiliarias con problemas de catálogo registran quejas.
+2. **Avisos del Sistema Anterior / Históricos:**
+   - Si el paquete incluye un archivo complementario de publicaciones anteriores (ej. `avisos_historicos.csv`), se ingesta a `data/1-bronze/bronze_avisos_historicos.parquet`.
+3. **Detección Dinámica:** El script de ingesta escaneará `data/0-raw/` para procesar automáticamente estas fuentes si están presentes.
 
 ---
 
 ## 3. Metadatos de Auditoría y Manifiesto de Ingesta
 
-### 3.1. Esquema de Metadatos Obligatorios (en cada tabla Bronze)
+### 3.1. Esquema de Metadatos Obligatorios
 
-| Metadato | Tipo | Descripción |
-| --- | --- | --- |
-| `_source_file` | VARCHAR | Ruta relativa del archivo fuente original en `data/0-raw/`. |
-| `_source_system` | VARCHAR | Identificador del sistema de origen (`catalogo`, `feed`, `red_nea`, `historial`, `crm`). |
-| `_ingestion_timestamp` | TIMESTAMP | Marca temporal exacta UTC en la que se ejecutó la ingesta. |
-| `_batch_id` | VARCHAR | Identificador único de ejecución o lote (UUID v4). |
-| `_record_hash` | VARCHAR | Hash criptográfico SHA-256 generado sobre la tupla cruda para garantizar idempotencia técnica. |
+| Metadato | Tipo | Descripción | Regla de Implementación |
+| --- | --- | --- | --- |
+| `_source_file` | VARCHAR | Ruta relativa del archivo fuente original en `data/0-raw/`. | Literal por archivo/fuente. |
+| `_source_system` | VARCHAR | Identificador del sistema de origen (`catalogo`, `feed`, `red_nea`, `historial`, `crm`, `reclamos`). | Literal por sistema. |
+| `_ingestion_timestamp` | TIMESTAMP | Marca temporal exacta UTC en la que se ejecutó la ingesta. | Generado en la sesión de carga. |
+| `_batch_id` | VARCHAR | Identificador único de ejecución o lote (UUID v4). | **Constante única generada en Python (`uuid.uuid4()`)** e inyectada en todas las tablas y en el manifiesto. |
+| `_record_hash` | VARCHAR | Hash SHA-256 de la tupla cruda para auditoría y control de cambios. | **Calculado nativamente en DuckDB** vía `sha256(concat_ws('\|', COLUMNS(*)))` para máxima velocidad. |
 
 ### 3.2. Manifiesto de Ingesta (`data/1-bronze/ingestion_manifest.json`)
-Al concluir la ingesta de todas las fuentes, se generará de manera automatizada un archivo de manifiesto técnico con la siguiente estructura:
+Al concluir la ingesta, se genera un archivo de auditoría consolidado con los hashes de archivo a nivel de sistema de archivos (`raw_sha256` y `bronze_sha256`), garantizando trazabilidad e idempotencia liviana:
 
 ```json
 {
@@ -170,8 +187,9 @@ Al concluir la ingesta de todas las fuentes, se generará de manera automatizada
       "raw_size_bytes": 943718400,
       "bronze_size_bytes": 145000000,
       "row_count": 850000,
-      "column_count": 28,
-      "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      "column_count": 33,
+      "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bronze_sha256": "4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a"
     },
     {
       "source_name": "feed_inmobiliarias",
@@ -179,7 +197,7 @@ Al concluir la ingesta de todas las fuentes, se generará de manera automatizada
       "bronze_path": "data/1-bronze/bronze_feed_inmobiliarias.parquet",
       "files_ingested": 4,
       "row_count": 120000,
-      "column_count": 22
+      "column_count": 25
     },
     {
       "source_name": "red_nea",
@@ -187,14 +205,14 @@ Al concluir la ingesta de todas las fuentes, se generará de manera automatizada
       "bronze_path": "data/1-bronze/bronze_red_nea.parquet",
       "sheets_ingested": ["Resistencia", "Corrientes"],
       "row_count": 15000,
-      "column_count": 18
+      "column_count": 20
     },
     {
       "source_name": "historial_publicacion",
       "raw_path": "data/0-raw/historial_publicacion.csv",
       "bronze_path": "data/1-bronze/bronze_historial_publicacion.parquet",
       "row_count": 1200000,
-      "column_count": 6
+      "column_count": 10
     },
     {
       "source_name": "crm_properati",
@@ -209,8 +227,19 @@ Al concluir la ingesta de todas las fuentes, se generará de manera automatizada
           "table": "publicaciones",
           "bronze_path": "data/1-bronze/bronze_crm_publicaciones.parquet",
           "row_count": 350000
+        },
+        {
+          "table": "captaciones",
+          "bronze_path": "data/1-bronze/bronze_crm_captaciones.parquet",
+          "row_count": 45000
         }
       ]
+    },
+    {
+      "source_name": "reclamos",
+      "raw_path": "data/0-raw/reclamos.csv",
+      "bronze_path": "data/1-bronze/bronze_reclamos.parquet",
+      "status": "OPTIONAL_INGESTED"
     }
   ]
 }
@@ -220,10 +249,10 @@ Al concluir la ingesta de todas las fuentes, se generará de manera automatizada
 
 ## 4. Control de Calidad e Integridad en Bronze
 
-El control de calidad en Bronze no evalúa reglas de negocio (eso corresponde a Silver), sino **integridad física y técnica**:
-1. **Verificación de Conteo de Filas (Row Count Check):** Las filas persistidas en cada archivo Parquet deben coincidir exactamente con las filas leídas de la fuente cruda original.
-2. **Chequeo de No Corrupción:** Verificación de que los archivos Parquet resultantes se leen correctamente sin excepciones de puntero ni bytes truncados.
-3. **Chequeo de No Modificación en 0-raw:** Validación de que los permisos de lectura fueron no destructivos y no se creó ni modificó ningún archivo dentro de `data/0-raw/`.
+El control de calidad en Bronze se enfoca en **integridad física y fidelidad**:
+1. **Verificación de Conteo de Filas (Row Count Check):** Las filas persistidas en cada Parquet deben coincidir exactamente con las filas leídas de la fuente cruda original ($100\%$ de captura garantizada por `all_varchar=true`).
+2. **Chequeo de No Corrupción:** Verificación de lectura inmediata de los archivos Parquet resultantes sin errores de puntero ni bytes truncados.
+3. **Chequeo de Inmutabilidad en 0-raw:** Validación de que los accesos fueron de estricta lectura y no se alteró ningún archivo fuente original.
 
 ---
 
@@ -234,39 +263,39 @@ El control de calidad en Bronze no evalúa reglas de negocio (eso corresponde a 
 ```text
 src/
 ├── io/
-│   ├── catalog_reader.py      # Lector DuckDB para CSV de 900 MB
-│   ├── feed_reader.py         # Lector de JSONs de feed_inmobiliarias
-│   ├── nea_reader.py          # Lector de planillas Excel de Resistencia y Corrientes
-│   ├── crm_reader.py          # Lector SQLite de solo lectura (inmobiliarias / publicaciones)
-│   └── events_reader.py       # Lector DuckDB para historial_publicacion.csv
+│   ├── catalog_reader.py      # DuckDB para CSV masivo con all_varchar=true y batch_id constante
+│   ├── feed_reader.py         # DuckDB / Python para JSONs de feed_inmobiliarias
+│   ├── nea_reader.py          # Python/OpenPyXL para planillas Excel de Resistencia y Corrientes
+│   ├── crm_reader.py          # DuckDB/SQLite de solo lectura para inmobiliarias, publicaciones y captaciones
+│   ├── events_reader.py       # DuckDB para historial_publicacion.csv
+│   └── aux_reader.py          # Lector preventivo para reclamos.csv y fuentes complementarias
 ├── bronze/
-│   ├── ingest_manager.py      # Orquestador general de ingesta a Parquet y metadatos
-│   └── manifest.py            # Generación y validación del ingestion_manifest.json
+│   ├── ingest_manager.py      # Orquestador general de ingesta a Parquet y batch_id único
+│   └── manifest.py            # Generación y validación del ingestion_manifest.json (hashes globales)
 └── utils/
-    ├── paths.py               # Configuración centralizada de rutas data/0-raw y data/1-bronze
-    └── hashing.py             # Funciones de hash SHA-256 para auditoría e idempotencia
+    ├── paths.py               # Gestión centralizada de rutas data/0-raw y data/1-bronze
+    └── hashing.py             # Funciones de hash SHA-256 para archivos y auditoría
 ```
 
 ### 5.2. Notebook de Ejecución (`notebooks/01_ingesta_bronze.ipynb`)
-El notebook tendrá un flujo de trabajo estructurado en 6 pasos interactivos:
-1. **Configuración y Chequeo del Entorno:** Verificación de versiones de DuckDB, PyArrow, OpenPyXL y Polars.
-2. **Inspección Previa de Fuentes Raw:** Detección de existencia de archivos en `data/0-raw/`, tamaño en disco y muestra rápida.
-3. **Ejecución de la Ingesta por Fuente:** Llamada ordenada a cada módulo de `src/io/` y `src/bronze/`.
-4. **Validación de Volumetría y Linaje:** Impresión de tablas con conteos de filas raw vs. bronze y verificación de las columnas de auditoría (`_source_file`, `_ingestion_timestamp`, `_record_hash`).
-5. **Inspección de Esquemas Raw Preservados:** Visualización de columnas y tipos originales de cada fuente.
-6. **Emisión del Manifiesto de Ingesta:** Generación de `data/1-bronze/ingestion_manifest.json`.
+El notebook orquestará los siguientes pasos:
+1. **Inicialización:** Generación de `batch_id = str(uuid.uuid4())` y chequeo de librerías.
+2. **Inspección de `data/0-raw/`:** Listado de archivos presentes, detección de fuentes opcionales (`reclamos.csv`, `captaciones`, etc.).
+3. **Ejecución de Ingesta:** Carga en streaming y persistencia en Parquet.
+4. **Validación de Volumetría y Linaje:** Verificación de correspondencia $1:1$ de filas y chequeo de metadatos.
+5. **Generación del Manifiesto:** Exportación de `ingestion_manifest.json` con hashes de verificación.
 
 ---
 
-## 6. Hoja de Ruta de Implementación (Solo tras Confirmación)
+## 6. Próximos Pasos (Solo tras Confirmación)
 
-1. Configurar los módulos en `src/io/` y `src/bronze/`.
-2. Probar la lectura en streaming con DuckDB sobre `catalogo_avisos.csv` para garantizar consumo de memoria óptimo.
-3. Procesar las fuentes auxiliares (`feed_inmobiliarias/`, `red_nea/`, `historial_publicacion.csv`, `crm_properati.sqlite`).
-4. Generar el `ingestion_manifest.json` y certificar la capa Bronze antes de crear la rama para la capa Silver.
+1. Crear los módulos base en `src/io/` y `src/bronze/`.
+2. Probar la ingesta con DuckDB (`all_varchar=true` y `batch_id` único) sobre `catalogo_avisos.csv`.
+3. Ingestar feed, Excel del NEA, historial, tablas del CRM (`inmobiliarias`, `publicaciones`, `captaciones`) y `reclamos.csv`.
+4. Emitir el manifiesto de ingesta y verificar integridad antes de pasar a la rama de la capa Silver.
 
 ---
 
 > [!IMPORTANT]
 > **Compromiso de No Modificación:**
-> En estricto cumplimiento de la consigna recibida, **no se ha modificado ningún dato ni ejecutado código de ingesta**. La planificación para la capa Bronze queda documentada y comprometida en la rama `feat/capa-bronze` a la espera de tu aprobación.
+> En estricto cumplimiento de la consigna recibida, **no se ha modificado ningún dato ni ejecutado código de ingesta**. La planificación para la capa Bronze queda actualizada y comprometida en la rama `feat/capa-bronze` a la espera de tu confirmación.
