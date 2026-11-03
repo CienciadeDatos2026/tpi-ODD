@@ -1,0 +1,2 @@
+"""Módulos de utilidad transversales."""
+
