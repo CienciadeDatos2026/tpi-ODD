@@ -92,7 +92,7 @@ Para evitar sobrepasar las responsabilidades de la capa Bronze (las cuales será
           'catalogo' AS _source_system,
           CURRENT_TIMESTAMP AS _ingestion_timestamp,
           '{batch_id}' AS _batch_id,
-          sha256(concat_ws('|', COLUMNS(*))) AS _record_hash
+          sha256(concat_ws('|', COALESCE(COLUMNS(*)::VARCHAR, '__NULL__'))) AS _record_hash
       FROM read_csv_auto('data/0-raw/catalogo_avisos.csv', all_varchar=true, ignore_errors=false)
   ) TO 'data/1-bronze/bronze_catalogo_avisos.parquet' (FORMAT PARQUET, COMPRESSION ZSTD);
   ```
@@ -169,7 +169,7 @@ Para asegurar cobertura total desde Bronze sin retrabajo futuro:
 | `_source_system` | VARCHAR | Identificador del sistema de origen (`catalogo`, `feed`, `red_nea`, `historial`, `crm`, `reclamos`). | Literal por sistema. |
 | `_ingestion_timestamp` | TIMESTAMP | Marca temporal exacta UTC en la que se ejecutó la ingesta. | Generado en la sesión de carga. |
 | `_batch_id` | VARCHAR | Identificador único de ejecución o lote (UUID v4). | **Constante única generada en Python (`uuid.uuid4()`)** e inyectada en todas las tablas y en el manifiesto. |
-| `_record_hash` | VARCHAR | Hash SHA-256 de la tupla cruda para auditoría y control de cambios. | **Calculado nativamente en DuckDB** vía `sha256(concat_ws('\|', COLUMNS(*)))` para máxima velocidad. |
+| `_record_hash` | VARCHAR | Hash SHA-256 de la tupla cruda para auditoría y control de cambios. | **Calculado nativamente en DuckDB** vía `sha256(concat_ws('\|', COALESCE(COLUMNS(*)::VARCHAR, '__NULL__')))` para máxima velocidad y prevención de colisiones en nulos. |
 
 ### 3.2. Manifiesto de Ingesta (`data/1-bronze/ingestion_manifest.json`)
 Al concluir la ingesta, se genera un archivo de auditoría consolidado con los hashes de archivo a nivel de sistema de archivos (`raw_sha256` y `bronze_sha256`), garantizando trazabilidad e idempotencia liviana:
