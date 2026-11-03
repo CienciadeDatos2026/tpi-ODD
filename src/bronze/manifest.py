@@ -25,3 +25,4 @@ def generate_manifest(
         json.dump(manifest_data, f, indent=2, ensure_ascii=False)
 
     return manifest_path
+

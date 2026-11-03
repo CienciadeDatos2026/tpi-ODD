@@ -61,3 +61,4 @@ def ingest_events(raw_path: Path, output_path: Path, batch_id: str) -> Dict[str,
         "bronze_sha256": bronze_sha256,
         "status": "SUCCESS"
     }
+

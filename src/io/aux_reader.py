@@ -54,3 +54,4 @@ def ingest_optional_csv(raw_path: Path, output_path: Path, source_name: str, bat
         "bronze_sha256": bronze_sha256,
         "status": "SUCCESS"
     }
+

@@ -33,3 +33,4 @@ def get_gold_dir() -> Path:
     path = get_project_root() / "data" / "3-gold"
     path.mkdir(parents=True, exist_ok=True)
     return path
+

@@ -139,6 +139,42 @@ def run_bronze_ingestion() -> Dict[str, Any]:
     )
     sources_summary.append(historicos_summary)
 
+    # 8. Usuarios
+    usuarios_path = raw_dir / "usuarios.csv"
+    if usuarios_path.exists():
+        print(f"-> Ingestando {usuarios_path.name}...")
+        usuarios_summary = ingest_optional_csv(
+            raw_path=usuarios_path,
+            output_path=bronze_dir / "bronze_usuarios.parquet",
+            source_name="usuarios",
+            batch_id=batch_id
+        )
+        sources_summary.append(usuarios_summary)
+
+    # 9. Campañas
+    campanias_path = raw_dir / "campanias.csv"
+    if campanias_path.exists():
+        print(f"-> Ingestando {campanias_path.name}...")
+        campanias_summary = ingest_optional_csv(
+            raw_path=campanias_path,
+            output_path=bronze_dir / "bronze_campanias.parquet",
+            source_name="campanias",
+            batch_id=batch_id
+        )
+        sources_summary.append(campanias_summary)
+
+    # 10. Plan de obras NEA
+    obras_path = raw_dir / "plan_obras_nea.csv"
+    if obras_path.exists():
+        print(f"-> Ingestando {obras_path.name}...")
+        obras_summary = ingest_optional_csv(
+            raw_path=obras_path,
+            output_path=bronze_dir / "bronze_plan_obras_nea.parquet",
+            source_name="plan_obras_nea",
+            batch_id=batch_id
+        )
+        sources_summary.append(obras_summary)
+
     # Generar manifiesto si se procesó al menos una fuente
     manifest_path = generate_manifest(
         batch_id=batch_id,
@@ -157,3 +193,4 @@ def run_bronze_ingestion() -> Dict[str, Any]:
 if __name__ == "__main__":
     result = run_bronze_ingestion()
     print("=== Ingesta finalizada ===")
+

@@ -92,3 +92,4 @@ def ingest_crm(sqlite_path: Path, output_dir: Path, batch_id: str) -> Dict[str, 
         "tables_ingested": ingested_tables_info,
         "status": "SUCCESS"
     }
+

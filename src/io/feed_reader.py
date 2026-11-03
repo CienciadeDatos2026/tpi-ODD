@@ -65,3 +65,4 @@ def ingest_feed(feed_dir: Path, output_path: Path, batch_id: str) -> Dict[str, A
         "bronze_sha256": bronze_sha256,
         "status": "SUCCESS"
     }
+

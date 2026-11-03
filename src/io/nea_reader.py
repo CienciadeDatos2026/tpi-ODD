@@ -91,3 +91,4 @@ def ingest_red_nea(nea_dir: Path, output_path: Path, batch_id: str) -> Dict[str,
         "bronze_sha256": bronze_sha256,
         "status": "SUCCESS"
     }
+
