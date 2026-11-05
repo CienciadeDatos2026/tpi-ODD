@@ -27,3 +27,4 @@ def sanitize_text(val: Optional[object]) -> Tuple[Optional[str], Optional[str]]:
     clean = re.sub(r"\s+", " ", clean).strip().lower()
 
     return orig, clean if clean else None
+

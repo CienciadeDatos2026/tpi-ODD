@@ -66,3 +66,4 @@ def resolve_nea_agency(contact_val: Optional[object]) -> Tuple[str, str]:
     hash_id = hashlib.md5(clean_n.encode("utf-8")).hexdigest()[:8].upper()
     id_inm = f"INM-NEA-{hash_id}"
     return id_inm, raw_name
+

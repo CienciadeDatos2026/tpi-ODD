@@ -49,3 +49,4 @@ def ensure_exchange_rate_bronze() -> Path:
 
     df.to_parquet(parquet_path, index=False)
     return parquet_path
+

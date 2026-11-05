@@ -84,3 +84,4 @@ def resolve_publication_dates(
             fecha_dudosa = True
 
     return fecha_alta, fecha_baja, es_activo, fecha_dudosa
+

@@ -354,9 +354,9 @@ def transform_silver() -> Dict[str, Any]:
 
         CREATE OR REPLACE TEMPORARY VIEW v_all_avisos_raw AS
         SELECT * FROM v_cat_clean
-        UNION ALL BY NAME
+        UNION ALL CORRESPONDING
         SELECT * FROM v_feed_clean
-        UNION ALL BY NAME
+        UNION ALL CORRESPONDING
         SELECT * FROM t_nea_clean;
     """
     con.execute(query_silver_avisos)
@@ -369,13 +369,7 @@ def transform_silver() -> Dict[str, Any]:
                 surrogate_aviso_id,
                 fuente_origen,
                 id_origen,
-                to_json(struct_pack(
-                    surrogate_id := surrogate_aviso_id,
-                    id_orig := id_origen,
-                    fuente := fuente_origen,
-                    pr := precio,
-                    mon := moneda
-                )) as raw_record_json,
+                to_json(v.*) as raw_record_json,
                 CASE 
                     WHEN id_origen IS NULL THEN 'ID_ORIGEN_NULO'
                     WHEN precio < 0 THEN 'PRECIO_NEGATIVO'
@@ -517,7 +511,7 @@ def transform_silver() -> Dict[str, Any]:
         COPY (
             SELECT 
                 id_captacion::VARCHAR as id_captacion,
-                sha256('catalogo:' || trim(id_aviso::VARCHAR)) as surrogate_aviso_id,
+                sha256('catalogo:' || trim(id_aviso)) as surrogate_aviso_id,
                 id_inmobiliaria::VARCHAR as id_inmobiliaria,
                 TRY_CAST(fecha_captacion AS DATE) as fecha_captacion,
                 TRY_CAST(replace(replace(precio_pedido_dueno, '.', ''), ',', '.') AS DOUBLE) as precio_pedido_dueno,

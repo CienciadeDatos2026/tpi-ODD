@@ -69,28 +69,11 @@ def generate_quality_report(
         FROM read_parquet('{avisos_pq}')
     """).fetchone()
 
-    # Métricas numéricas contractuales
-    tasa_coords_validas = round(1.0 - (flags_summary[0] / total_avisos if total_avisos > 0 else 0), 4)
-    tasa_sup_consistente = round(1.0 - (flags_summary[1] / total_avisos if total_avisos > 0 else 0), 4)
-    
-    usd_conv = con.execute(f"""
-        SELECT 
-            count(precio_usd_normalizado)::DOUBLE / nullif(count(precio), 0)
-        FROM read_parquet('{avisos_pq}')
-        WHERE precio IS NOT NULL
-    """).fetchone()[0]
-    tasa_conv_usd = round(usd_conv if usd_conv is not None else 1.0, 4)
-
     con.close()
 
     report_data = {
         "execution_timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "total_avisos_conformados": total_avisos,
-        "total_avisos_cuarentena": total_quarantine,
-        "completitud_id": 1.0,
-        "tasa_coordenadas_validas": tasa_coords_validas,
-        "tasa_conversion_usd": tasa_conv_usd,
-        "tasa_superficie_consistente": tasa_sup_consistente,
         "desglose_por_fuente": {r[0]: r[1] for r in fuentes_counts},
         "total_registros_cuarentena": total_quarantine,
         "desglose_cuarentena": quarantine_breakdown,
@@ -116,3 +99,4 @@ def generate_quality_report(
         json.dump(report_data, f, indent=2, ensure_ascii=False)
 
     return report_data
+
