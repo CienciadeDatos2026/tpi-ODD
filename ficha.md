@@ -135,7 +135,7 @@ Todos los avisos pasan a un esquema común que conserva la fuente de origen y el
 
 **Descartadas inicialmente del modelo:** `usuarios.csv`, `navegacion/`, `campanias.csv`, `emprendimientos/` y `plan_obras_nea.csv`, sin uso directo previsto en este prototipo; `consultas/` y las tablas de visitas, reservas y operaciones de `crm_properati.sqlite`, porque sus eventos posteriores no están disponibles al dar de alta un aviso. Se hará igualmente un reconocimiento básico de todas las fuentes del paquete, como pide E0, y se justificará su inclusión o descarte en el inventario.
 
-**Documentos internos y fuentes externas:** la política de publicación, los protocolos y el manual de tasación se anuncian para antes de la entrega 4; sus archivos y ubicación están pendientes de publicación. La política se incorporaría al RAG para recuperar reglas, sanciones y derecho a descargo. Por ahora no identificamos una necesidad concreta de fuentes externas; la revisaremos después de conocer los datos.
+**Documentos internos y fuentes externas:** la política de publicación, los protocolos y el manual de tasación se anuncian para antes de la entrega 4; sus archivos y ubicación están pendientes de publicación. La política se incorporaría al RAG para recuperar reglas, sanciones y derecho a descargo. Tras la inspección de los datos en V1, se incorporó como fuente externa complementaria la serie histórica diaria de tipo de cambio oficial/MEP (ingestada en Bronze con caché local y archivo de respaldo offline) para normalizar y comparar de forma homogénea los precios publicados en ARS y USD a la fecha de alta del aviso mediante un cruce por fecha hábil disponible (forward fill / ASOF join).
 
 **Gold esperada:**
 
