@@ -261,3 +261,4 @@ Al finalizar la construcción, `quality.py` generará `data/3-gold/gold_quality_
 2. **Archivos de Datos:** 5 Parquets en `data/3-gold/` + `gold_quality_report.json`.
 3. **Notebook Interactivo:** [`notebooks/03_modelado_gold.ipynb`](file:///c:/Users/usuario/OneDrive/Escritorio/Facu/tpi-ODD/notebooks/03_modelado_gold.ipynb) con análisis de deduplicación, republicaciones, contradicciones y respuesta a las preguntas gerenciales.
 4. **Documentación:** Actualización de `ficha.md` con los hallazgos y métricas consolidadas.
+
