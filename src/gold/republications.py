@@ -14,6 +14,9 @@ def build_eventos_republicacion(con: duckdb.DuckDBPyConnection, gold_dir: Path) 
     unificados_pq = (gold_dir / "avisos_unificados.parquet").as_posix()
     out_pq = (gold_dir / "eventos_republicacion.parquet").as_posix()
 
+    has_mem_table = con.execute("SELECT COUNT(*) FROM information_schema.tables WHERE table_name = 't_avisos_unificados'").fetchone()[0] > 0
+    src_table = "t_avisos_unificados" if has_mem_table else f"read_parquet('{unificados_pq}')"
+
     query = f"""
         CREATE OR REPLACE TEMPORARY VIEW v_republicaciones_stage AS
         WITH seq_base AS (
@@ -39,8 +42,8 @@ def build_eventos_republicacion(con: duckdb.DuckDBPyConnection, gold_dir: Path) 
                 a.localidad_norm,
                 a.superficie_total_m2,
                 a.ambientes
-            FROM read_parquet('{unificados_pq}') a
-            JOIN read_parquet('{unificados_pq}') b
+            FROM {src_table} a
+            JOIN {src_table} b
                 ON a.id_inmobiliaria = b.id_inmobiliaria
                 AND a.id_bloque_espacial = b.id_bloque_espacial
                 AND a.surrogate_aviso_id != b.surrogate_aviso_id
@@ -100,7 +103,7 @@ def build_eventos_republicacion(con: duckdb.DuckDBPyConnection, gold_dir: Path) 
             ) AS evidencia_auditable
         FROM seq_base;
 
-        COPY v_republicaciones_stage TO '{out_pq}' (FORMAT PARQUET, COMPRESSION ZSTD);
+        COPY v_republicaciones_stage TO '{out_pq}' (FORMAT PARQUET, COMPRESSION ZSTD, COMPRESSION_LEVEL 1);
     """
     con.execute(query)
     count = con.execute(f"SELECT COUNT(*) FROM read_parquet('{out_pq}')").fetchone()[0]

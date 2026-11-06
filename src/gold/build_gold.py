@@ -31,6 +31,7 @@ def build_gold() -> Dict[str, Any]:
 
     print("=== Iniciando Construcción Capa Gold (Modelos Especializados) ===")
     con = duckdb.connect(":memory:")
+    con.execute("SET preserve_insertion_order = false;")
 
     # 1. Avisos Unificados
     print("-> 1/5. Construyendo avisos_unificados.parquet...")

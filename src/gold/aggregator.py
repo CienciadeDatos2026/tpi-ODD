@@ -17,6 +17,9 @@ def build_resumen_inmobiliaria_mes(con: duckdb.DuckDBPyConnection, silver_dir: P
     inm_pq = (silver_dir / "silver_inmobiliarias.parquet").as_posix()
     out_pq = (gold_dir / "resumen_inmobiliaria_mes.parquet").as_posix()
 
+    has_mem_table = con.execute("SELECT COUNT(*) FROM information_schema.tables WHERE table_name = 't_avisos_unificados'").fetchone()[0] > 0
+    src_table = "t_avisos_unificados" if has_mem_table else f"read_parquet('{unificados_pq}')"
+
     query = f"""
         CREATE OR REPLACE TEMPORARY VIEW v_resumen_inm_stage AS
         WITH 
@@ -27,7 +30,7 @@ def build_resumen_inmobiliaria_mes(con: duckdb.DuckDBPyConnection, silver_dir: P
                 strftime(fecha_alta, '%Y-%m') AS anio_mes,
                 COUNT(*) AS total_altas_mes,
                 COUNT(fecha_baja) AS total_bajas_mes
-            FROM read_parquet('{unificados_pq}')
+            FROM {src_table}
             WHERE id_inmobiliaria IS NOT NULL AND fecha_alta IS NOT NULL
             GROUP BY id_inmobiliaria, strftime(fecha_alta, '%Y-%m')
         ),
@@ -51,7 +54,7 @@ def build_resumen_inmobiliaria_mes(con: duckdb.DuckDBPyConnection, silver_dir: P
                 strftime(u.fecha_alta, '%Y-%m') AS anio_mes,
                 COUNT(*) AS total_contradicciones
             FROM read_parquet('{contra_pq}') c
-            JOIN read_parquet('{unificados_pq}') u ON c.surrogate_aviso_id = u.surrogate_aviso_id
+            JOIN {src_table} u ON c.surrogate_aviso_id = u.surrogate_aviso_id
             WHERE c.id_inmobiliaria IS NOT NULL AND u.fecha_alta IS NOT NULL
             GROUP BY c.id_inmobiliaria, strftime(u.fecha_alta, '%Y-%m')
         ),
@@ -103,7 +106,7 @@ def build_resumen_inmobiliaria_mes(con: duckdb.DuckDBPyConnection, silver_dir: P
             END AS nivel_riesgo_sancion
         FROM consolidado;
 
-        COPY v_resumen_inm_stage TO '{out_pq}' (FORMAT PARQUET, COMPRESSION ZSTD);
+        COPY v_resumen_inm_stage TO '{out_pq}' (FORMAT PARQUET, COMPRESSION ZSTD, COMPRESSION_LEVEL 1);
     """
     con.execute(query)
     count = con.execute(f"SELECT COUNT(*) FROM read_parquet('{out_pq}')").fetchone()[0]

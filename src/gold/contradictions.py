@@ -14,6 +14,9 @@ def build_flags_contradiccion(con: duckdb.DuckDBPyConnection, gold_dir: Path) ->
     unificados_pq = (gold_dir / "avisos_unificados.parquet").as_posix()
     out_pq = (gold_dir / "flags_contradiccion.parquet").as_posix()
 
+    has_mem_table = con.execute("SELECT COUNT(*) FROM information_schema.tables WHERE table_name = 't_avisos_unificados'").fetchone()[0] > 0
+    src_table = "t_avisos_unificados" if has_mem_table else f"read_parquet('{unificados_pq}')"
+
     query = f"""
         CREATE OR REPLACE TEMPORARY VIEW v_contradicciones_stage AS
         WITH 
@@ -36,7 +39,7 @@ def build_flags_contradiccion(con: duckdb.DuckDBPyConnection, gold_dir: Path) ->
                     surrogate_aviso_id, id_origen, fuente_origen, id_inmobiliaria, ambientes,
                     TRY_CAST(regexp_extract(titulo_limpio, '(\\d+)\\s*(amb|ambiente)', 1) AS BIGINT) AS txt_amb,
                     regexp_extract(titulo_limpio, '.{0,20}\\b\\d+\\s*(amb|ambiente).{0,20}', 0) AS fragmento
-                FROM read_parquet('{unificados_pq}')
+                FROM {src_table}
                 WHERE ambientes IS NOT NULL
                   AND regexp_extract(titulo_limpio, '(\\d+)\\s*(amb|ambiente)', 1) != ''
             ) t
@@ -62,7 +65,7 @@ def build_flags_contradiccion(con: duckdb.DuckDBPyConnection, gold_dir: Path) ->
                     surrogate_aviso_id, id_origen, fuente_origen, id_inmobiliaria, dormitorios,
                     TRY_CAST(regexp_extract(titulo_limpio, '(\\d+)\\s*(dorm|dormitorio|habitacion)', 1) AS BIGINT) AS txt_dorm,
                     regexp_extract(titulo_limpio, '.{0,20}\\b\\d+\\s*(dorm|dormitorio|habitacion).{0,20}', 0) AS fragmento
-                FROM read_parquet('{unificados_pq}')
+                FROM {src_table}
                 WHERE dormitorios IS NOT NULL
                   AND regexp_extract(titulo_limpio, '(\\d+)\\s*(dorm|dormitorio|habitacion)', 1) != ''
             ) t
@@ -83,7 +86,7 @@ def build_flags_contradiccion(con: duckdb.DuckDBPyConnection, gold_dir: Path) ->
                 ('Superficie cubierta (' || superficie_cubierta_m2::VARCHAR || ' m2) supera a la total (' || superficie_total_m2::VARCHAR || ' m2)') AS fragmento_evidencia,
                 'ALTA' AS nivel_severidad,
                 TRUE AS requiere_revision_humana
-            FROM read_parquet('{unificados_pq}')
+            FROM {src_table}
             WHERE superficie_cubierta_m2 IS NOT NULL 
               AND superficie_total_m2 IS NOT NULL 
               AND superficie_cubierta_m2 > superficie_total_m2
@@ -108,7 +111,7 @@ def build_flags_contradiccion(con: duckdb.DuckDBPyConnection, gold_dir: Path) ->
                     surrogate_aviso_id, id_origen, fuente_origen, id_inmobiliaria,
                     regexp_extract(titulo_limpio, '(usd|u\\$s|\\$)\\s*([0-9]{2,3}(?:\\.[0-9]{3})+|[0-9]{4,8})', 0) AS txt_precio,
                     regexp_extract(titulo_limpio, '.{0,20}(usd|u\\$s|\\$)\\s*([0-9]{2,3}(?:\\.[0-9]{3})+|[0-9]{4,8}).{0,20}', 0) AS fragmento
-                FROM read_parquet('{unificados_pq}')
+                FROM {src_table}
                 WHERE (precio_usd_normalizado IS NULL OR precio_usd_normalizado = 0)
                   AND regexp_extract(titulo_limpio, '(usd|u\\$s|\\$)\\s*([0-9]{2,3}(?:\\.[0-9]{3})+|[0-9]{4,8})', 0) != ''
             ) t
@@ -132,7 +135,7 @@ def build_flags_contradiccion(con: duckdb.DuckDBPyConnection, gold_dir: Path) ->
                 SELECT 
                     surrogate_aviso_id, id_origen, fuente_origen, id_inmobiliaria, tipo_operacion,
                     regexp_extract(titulo_limpio, '.{0,20}(alquiler temporal|por dia|temporario|por semana).{0,20}', 0) AS fragmento
-                FROM read_parquet('{unificados_pq}')
+                FROM {src_table}
                 WHERE tipo_operacion = 'venta'
                   AND regexp_extract(titulo_limpio, '(alquiler temporal|por dia|temporario|por semana)', 0) != ''
             ) t
@@ -164,7 +167,7 @@ def build_flags_contradiccion(con: duckdb.DuckDBPyConnection, gold_dir: Path) ->
             requiere_revision_humana
         FROM unificados_todos;
 
-        COPY v_contradicciones_stage TO '{out_pq}' (FORMAT PARQUET, COMPRESSION ZSTD);
+        COPY v_contradicciones_stage TO '{out_pq}' (FORMAT PARQUET, COMPRESSION ZSTD, COMPRESSION_LEVEL 1);
     """
     con.execute(query)
     count = con.execute(f"SELECT COUNT(*) FROM read_parquet('{out_pq}')").fetchone()[0]

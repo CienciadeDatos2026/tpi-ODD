@@ -39,6 +39,7 @@ def transform_silver() -> Dict[str, Any]:
     ensure_exchange_rate_bronze()
 
     con = duckdb.connect(":memory:")
+    con.execute("SET preserve_insertion_order = false;")
 
     # 1. Padrón Maestro de Inmobiliarias (CRM + Red NEA Sintéticas)
     print("-> 1. Normalizando padrón maestro de inmobiliarias...")
@@ -352,7 +353,7 @@ def transform_silver() -> Dict[str, Any]:
             (start_d > '2026-07-31'::DATE OR (end_d IS NOT NULL AND end_d < start_d)) as fecha_dudosa_flag
         FROM raw_feed;
 
-        CREATE OR REPLACE TEMPORARY VIEW v_all_avisos_raw AS
+        CREATE OR REPLACE TEMPORARY TABLE t_all_avisos_raw AS
         SELECT * FROM v_cat_clean
         UNION ALL BY NAME
         SELECT * FROM v_feed_clean
@@ -376,9 +377,9 @@ def transform_silver() -> Dict[str, Any]:
                     ELSE 'DESCONOCIDO'
                 END as quarantine_reason,
                 '{datetime.datetime.now().isoformat()}' as quarantine_timestamp
-            FROM v_all_avisos_raw v
+            FROM t_all_avisos_raw v
             WHERE id_origen IS NULL OR precio < 0
-        ) TO '{quarantine_pq}' (FORMAT PARQUET, COMPRESSION ZSTD);
+        ) TO '{quarantine_pq}' (FORMAT PARQUET, COMPRESSION ZSTD, COMPRESSION_LEVEL 1);
     """)
     n_quar = con.execute(f"SELECT COUNT(*) FROM read_parquet('{quarantine_pq}')").fetchone()[0]
     print(f"-> silver_avisos_quarantine persistido ({n_quar:,} registros)")
@@ -431,12 +432,12 @@ def transform_silver() -> Dict[str, Any]:
                 a.precio_faltante_flag,
                 a.fecha_dudosa_flag
             FROM (
-                SELECT * FROM v_all_avisos_raw
+                SELECT * FROM t_all_avisos_raw
                 WHERE id_origen IS NOT NULL AND (precio IS NULL OR precio >= 0)
             ) a
             ASOF LEFT JOIN (SELECT fecha, tipo_cambio_usd FROM read_parquet('{tc_pq}') ORDER BY fecha) tc
                 ON a.fecha_alta >= tc.fecha
-        ) TO '{avisos_pq}' (FORMAT PARQUET, COMPRESSION ZSTD);
+        ) TO '{avisos_pq}' (FORMAT PARQUET, COMPRESSION ZSTD, COMPRESSION_LEVEL 1);
     """)
     n_avisos = con.execute(f"SELECT COUNT(*) FROM read_parquet('{avisos_pq}')").fetchone()[0]
     print(f"-> silver_avisos persistido ({n_avisos:,} avisos conformados)")
@@ -497,7 +498,7 @@ def transform_silver() -> Dict[str, Any]:
                 moneda,
                 motivo_baja
             FROM raw_h
-        ) TO '{hist_pq}' (FORMAT PARQUET, COMPRESSION ZSTD);
+        ) TO '{hist_pq}' (FORMAT PARQUET, COMPRESSION ZSTD, COMPRESSION_LEVEL 1);
     """)
     n_hist = con.execute(f"SELECT COUNT(*) FROM read_parquet('{hist_pq}')").fetchone()[0]
     print(f"-> silver_historial_eventos persistido ({n_hist:,} eventos)")
@@ -519,7 +520,7 @@ def transform_silver() -> Dict[str, Any]:
                 upper(trim(moneda)) as moneda,
                 lower(trim(tipo_contrato)) as tipo_contrato
             FROM read_parquet('{cap_bronze_pq}')
-        ) TO '{cap_pq}' (FORMAT PARQUET, COMPRESSION ZSTD);
+        ) TO '{cap_pq}' (FORMAT PARQUET, COMPRESSION ZSTD, COMPRESSION_LEVEL 1);
     """)
     n_cap = con.execute(f"SELECT COUNT(*) FROM read_parquet('{cap_pq}')").fetchone()[0]
     print(f"-> silver_captaciones persistido ({n_cap:,} captaciones)")

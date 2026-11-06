@@ -19,6 +19,7 @@ def ingest_events(raw_path: Path, output_path: Path, batch_id: str) -> Dict[str,
     raw_sha256 = compute_file_sha256(raw_path)
 
     con = duckdb.connect(":memory:")
+    con.execute("SET preserve_insertion_order = false;")
 
     raw_sql_path = raw_path.as_posix()
     out_sql_path = output_path.as_posix()
@@ -33,7 +34,7 @@ def ingest_events(raw_path: Path, output_path: Path, batch_id: str) -> Dict[str,
             '{batch_id}' AS _batch_id,
             sha256(concat_ws('|', COALESCE(COLUMNS(*)::VARCHAR, '__NULL__'))) AS _record_hash
         FROM read_csv_auto('{raw_sql_path}', all_varchar=true, ignore_errors=false)
-    ) TO '{out_sql_path}' (FORMAT PARQUET, COMPRESSION ZSTD);
+    ) TO '{out_sql_path}' (FORMAT PARQUET, COMPRESSION ZSTD, COMPRESSION_LEVEL 1);
     """
 
     con.execute(query)
