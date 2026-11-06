@@ -127,3 +127,4 @@ def generate_gold_quality_report(gold_dir: Path, report_path: Path) -> Dict[str,
         json.dump(report_data, f, indent=2, ensure_ascii=False)
 
     return report_data
+

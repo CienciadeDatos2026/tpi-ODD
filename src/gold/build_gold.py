@@ -77,3 +77,4 @@ def build_gold() -> Dict[str, Any]:
 if __name__ == "__main__":
     rep = build_gold()
     print(json.dumps(rep, indent=2))
+

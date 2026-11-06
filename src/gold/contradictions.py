@@ -169,3 +169,4 @@ def build_flags_contradiccion(con: duckdb.DuckDBPyConnection, gold_dir: Path) ->
     con.execute(query)
     count = con.execute(f"SELECT COUNT(*) FROM read_parquet('{out_pq}')").fetchone()[0]
     return count
+

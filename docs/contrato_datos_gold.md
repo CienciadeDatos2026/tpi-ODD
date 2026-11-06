@@ -261,3 +261,4 @@ Al ejecutar el pipeline Gold, el validador contractual `src/gold/quality.py` deb
    $$\text{COUNT}(pares\_candidatos \text{ WHERE } zona\_decision = \text{'unificacion\_automatica'} \land mismo\_edificio\_distinto\_depto = \text{TRUE}) = 0$$
 5. **Ventana de Republicación:** $100\%$ de los registros de `eventos_republicacion` tienen $0 \le dias\_transcurridos \le 30$.
 6. **Consistencia de Pregunta 1:** $100\%$ de concordancia lógica entre `republico_mas_de_5_flag` y `republicaciones_sospechosas > 5`.
+

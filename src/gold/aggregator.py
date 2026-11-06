@@ -108,3 +108,4 @@ def build_resumen_inmobiliaria_mes(con: duckdb.DuckDBPyConnection, silver_dir: P
     con.execute(query)
     count = con.execute(f"SELECT COUNT(*) FROM read_parquet('{out_pq}')").fetchone()[0]
     return count
+
