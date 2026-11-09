@@ -38,7 +38,8 @@ def ingest_red_nea(nea_dir: Path, output_path: Path, batch_id: str) -> Dict[str,
     timestamp = datetime.datetime.now(datetime.timezone.utc).isoformat()
 
     for file_path in excel_files:
-        excel_data = pd.read_excel(file_path, sheet_name=None, dtype=str)
+        # El paquete tiene título, fila vacía y encabezados en la tercera fila.
+        excel_data = pd.read_excel(file_path, sheet_name=None, header=2, dtype=str)
         for sheet_name, df_sheet in excel_data.items():
             if df_sheet.empty:
                 continue

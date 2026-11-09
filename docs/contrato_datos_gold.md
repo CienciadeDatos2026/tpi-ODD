@@ -1,11 +1,15 @@
 # Contrato de Datos · Capa Gold (V1)
 
+> **Ejecución local E1 (9 de noviembre de 2026):** los controles verifican estructura, claves y relaciones, no la exactitud de las coincidencias. Todas las sugerencias de pares quedan en `revision_humana`; no hay unificaciones automáticas habilitadas. `id_grupo_propiedad` es una agrupación heurística preliminar, no una identidad física validada. Los eventos de republicación son candidatos por similitud y fechas; aún falta contrastarlos sistemáticamente con el historial y motivos reales. Ninguna alerta ni nivel de riesgo prueba una infracción.
+
+El [análisis de fuentes](E1-ingenieria-datos/analisis-fuentes.md) y la [ejecución registrada](E1-ingenieria-datos/ejecucion-capas.md) describen la carga efectivamente inspeccionada y sus límites.
+
 - **Cátedra:** Ciencia de Datos 2026
 - **Equipo:** ODD · O'Reilly-Driven Decision (Equipo 9)
 - **Situación:** 9 · Avisos a unificar o corregir
 - **Área:** Calidad del Catálogo (Properati)
 - **Versión del Contrato:** 1.0.0 (Entrega 1)
-- **Estado:** Activo / Aprobado
+- **Estado:** Contrato técnico E1 ejecutado / validación de negocio pendiente
 - **Formato de Almacenamiento:** Apache Parquet (Compresión ZSTD) en `data/3-gold/`
 
 ---

@@ -28,11 +28,26 @@ def build_resumen_inmobiliaria_mes(con: duckdb.DuckDBPyConnection, silver_dir: P
             SELECT 
                 id_inmobiliaria,
                 strftime(fecha_alta, '%Y-%m') AS anio_mes,
-                COUNT(*) AS total_altas_mes,
-                COUNT(fecha_baja) AS total_bajas_mes
-            FROM {src_table}
+                SUM(altas) AS total_altas_mes,
+                SUM(bajas) AS total_bajas_mes
+            FROM (
+                SELECT id_inmobiliaria, fecha_alta, 1 AS altas, 0 AS bajas
+                FROM {src_table} WHERE fecha_alta <= DATE '2026-07-31'
+                UNION ALL
+                SELECT id_inmobiliaria, fecha_baja AS fecha_alta, 0 AS altas, 1 AS bajas
+                FROM {src_table} WHERE fecha_baja <= DATE '2026-07-31'
+            ) actividad
             WHERE id_inmobiliaria IS NOT NULL AND fecha_alta IS NOT NULL
             GROUP BY id_inmobiliaria, strftime(fecha_alta, '%Y-%m')
+        ),
+
+        stock_mes AS (
+            SELECT a.id_inmobiliaria, m.anio_mes, count(*) AS activos
+            FROM {src_table} a
+            JOIN (SELECT DISTINCT anio_mes FROM meses_actividad) m
+              ON a.fecha_alta <= LEAST(last_day(try_cast(m.anio_mes || '-01' AS DATE)), DATE '2026-07-31')
+             AND (a.fecha_baja IS NULL OR a.fecha_baja > LEAST(last_day(try_cast(m.anio_mes || '-01' AS DATE)), DATE '2026-07-31'))
+            GROUP BY a.id_inmobiliaria, m.anio_mes
         ),
 
         -- 2. Republicaciones agregadas por mes de alta del nuevo aviso
@@ -40,8 +55,8 @@ def build_resumen_inmobiliaria_mes(con: duckdb.DuckDBPyConnection, silver_dir: P
             SELECT 
                 id_inmobiliaria,
                 strftime(fecha_alta_nuevo, '%Y-%m') AS anio_mes,
-                SUM(CASE WHEN republicacion_sospechosa_flag THEN 1 ELSE 0 END) AS rep_sospechosas,
-                SUM(CASE WHEN motivo_legitimo_flag THEN 1 ELSE 0 END) AS rep_legitimas
+                COUNT(DISTINCT CASE WHEN republicacion_sospechosa_flag THEN surrogate_aviso_nuevo END) AS rep_sospechosas,
+                COUNT(DISTINCT CASE WHEN motivo_legitimo_flag THEN surrogate_aviso_nuevo END) AS rep_legitimas
             FROM read_parquet('{repub_pq}')
             WHERE id_inmobiliaria IS NOT NULL
             GROUP BY id_inmobiliaria, strftime(fecha_alta_nuevo, '%Y-%m')
@@ -68,7 +83,7 @@ def build_resumen_inmobiliaria_mes(con: duckdb.DuckDBPyConnection, silver_dir: P
                 i.provincia,
                 i.plan,
                 -- Estimación de activos como altas acumuladas no dadas de baja
-                m.total_altas_mes AS total_avisos_activos,
+                COALESCE(s.activos, 0) AS total_avisos_activos,
                 m.total_altas_mes,
                 m.total_bajas_mes,
                 COALESCE(r.rep_sospechosas, 0) AS republicaciones_sospechosas,
@@ -78,6 +93,7 @@ def build_resumen_inmobiliaria_mes(con: duckdb.DuckDBPyConnection, silver_dir: P
             LEFT JOIN read_parquet('{inm_pq}') i ON m.id_inmobiliaria = i.id_inmobiliaria
             LEFT JOIN repub_mes r ON m.id_inmobiliaria = r.id_inmobiliaria AND m.anio_mes = r.anio_mes
             LEFT JOIN contra_mes c ON m.id_inmobiliaria = c.id_inmobiliaria AND m.anio_mes = c.anio_mes
+            LEFT JOIN stock_mes s ON m.id_inmobiliaria = s.id_inmobiliaria AND m.anio_mes = s.anio_mes
         )
         SELECT 
             id_inmobiliaria,

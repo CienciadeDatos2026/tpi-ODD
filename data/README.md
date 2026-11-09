@@ -59,20 +59,11 @@ Este árbol refleja las fuentes anunciadas por la cátedra; su contenido todaví
 
 El contexto describe JSON en el feed y planillas Excel en el NEA; los formatos, variantes y parámetros de lectura efectivos se documentarán al abrirlos. Mantener `0-raw/` sin modificaciones y generar cualquier salida en una capa posterior.
 
-## Estado actual · V0
+## Estado actual · E1
 
-Las carpetas están preparadas, pero todavía no se descargaron ni inspeccionaron los archivos del paquete en este proyecto.
+Se descargaron e inspeccionaron catálogo, feed, NEA, historial, CRM y reclamos. Los datos originales están en `0-raw/`; los resultados se generaron en las tres capas. El ZIP del feed se conserva en `_archives/` y no se procesa por segunda vez.
 
-Para continuar:
-
-1. Descargar el paquete en `data/0-raw/`.
-2. Reconocer todas las fuentes y completar [el inventario](../docs/referencias/inventario-fuentes.md) con columnas, cantidades, fechas y problemas observados.
-3. Confirmar cuáles aportan al caso y actualizar [ficha.md](../ficha.md).
-4. Definir lectores, esquemas, relaciones y transformaciones con la consigna V1.
-
-Cada sistema fue exportado en una fecha distinta. La documentación indica que los sistemas internos llegan hasta el **31 de julio de 2026**; verificar el período real de cada fuente y el significado de sus fechas.
-
-La documentación del paquete no incluye un diccionario de datos. Su construcción detallada y la documentación de relaciones forman parte de la etapa de ingeniería de datos.
+Consultar el [análisis y diccionario completo](../docs/E1-ingenieria-datos/analisis-fuentes.md) y la [ejecución con resultados y límites](../docs/E1-ingenieria-datos/ejecucion-capas.md). El resto de fuentes anunciadas se mantiene como no descargado, sin afirmar que ya se haya inspeccionado.
 
 ## Reglas de uso
 

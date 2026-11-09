@@ -6,8 +6,13 @@ preservando la integridad del archivo original en data/0-raw/.
 
 from pathlib import Path
 from typing import Dict, Any, List
+from contextlib import closing
 import sqlite3
-import duckdb
+import datetime
+import hashlib
+import json
+import pyarrow as pa
+import pyarrow.parquet as pq
 
 from src.utils.hashing import compute_file_sha256
 
@@ -22,7 +27,7 @@ def ingest_crm(sqlite_path: Path, output_dir: Path, batch_id: str) -> Dict[str, 
 
     # Inspeccionar tablas existentes en SQLite mediante conexión de solo lectura
     uri = f"file:{sqlite_path.resolve().as_posix()}?mode=ro"
-    with sqlite3.connect(uri, uri=True) as conn:
+    with closing(sqlite3.connect(uri, uri=True)) as conn:
         cursor = conn.cursor()
         cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%';")
         tables = [row[0] for row in cursor.fetchall()]
@@ -43,46 +48,43 @@ def ingest_crm(sqlite_path: Path, output_dir: Path, batch_id: str) -> Dict[str, 
 
     ingested_tables_info = []
 
-    con = duckdb.connect(":memory:")
-    # Cargar extensión sqlite en DuckDB
-    con.execute("INSTALL sqlite;")
-    con.execute("LOAD sqlite;")
-    sqlite_sql_path = sqlite_path.as_posix()
-    con.execute(f"ATTACH '{sqlite_sql_path}' AS crm_db (TYPE SQLITE, READ_ONLY);")
-
-    for table_name in tables_to_ingest:
-        out_table_path = output_dir / f"bronze_crm_{table_name}.parquet"
-        out_sql_path = out_table_path.as_posix()
-
-        query = f"""
-        COPY (
-            SELECT 
-                *,
-                '{sqlite_path.name}' AS _source_file,
-                'crm' AS _source_system,
-                CURRENT_TIMESTAMP AS _ingestion_timestamp,
-                '{batch_id}' AS _batch_id,
-                sha256(concat_ws('|', COALESCE(COLUMNS(*)::VARCHAR, '__NULL__'))) AS _record_hash
-            FROM crm_db.{table_name}
-        ) TO '{out_sql_path}' (FORMAT PARQUET, COMPRESSION ZSTD);
-        """
-        con.execute(query)
-
-        count_query = f"SELECT count(*) FROM read_parquet('{out_sql_path}')"
-        row_count = con.execute(count_query).fetchone()[0]
-
-        bronze_size = out_table_path.stat().st_size
-        bronze_sha = compute_file_sha256(out_table_path)
-
-        ingested_tables_info.append({
-            "table_name": table_name,
-            "bronze_path": str(out_table_path),
-            "row_count": row_count,
-            "bronze_size_bytes": bronze_size,
-            "bronze_sha256": bronze_sha
-        })
-
-    con.close()
+    # Lectura estándar por bloques: no instala extensiones ni modifica SQLite.
+    timestamp = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    with closing(sqlite3.connect(uri, uri=True)) as conn:
+        for table_name in tables_to_ingest:
+            quoted = '"' + table_name.replace('"', '""') + '"'
+            info = conn.execute(f"PRAGMA table_info({quoted})").fetchall()
+            fields = []
+            for _, name, declared, *_ in info:
+                declared = declared.upper()
+                dtype = pa.int64() if "INT" in declared else (
+                    pa.float64() if any(t in declared for t in ("REAL", "FLOAT", "DOUBLE")) else pa.string()
+                )
+                fields.append(pa.field(name, dtype))
+            metadata = ["_source_file", "_source_system", "_ingestion_timestamp", "_batch_id", "_record_hash"]
+            schema = pa.schema(fields + [pa.field(name, pa.string()) for name in metadata])
+            out_table_path = output_dir / f"bronze_crm_{table_name}.parquet"
+            cursor = conn.execute(f"SELECT * FROM {quoted}")
+            row_count = 0
+            with pq.ParquetWriter(out_table_path, schema, compression="zstd", compression_level=1) as writer:
+                while rows := cursor.fetchmany(25_000):
+                    values = {field.name: [row[i] for row in rows] for i, field in enumerate(fields)}
+                    values.update({
+                        "_source_file": [sqlite_path.name] * len(rows),
+                        "_source_system": ["crm"] * len(rows),
+                        "_ingestion_timestamp": [timestamp] * len(rows),
+                        "_batch_id": [batch_id] * len(rows),
+                        "_record_hash": [hashlib.sha256(json.dumps(row, ensure_ascii=False, separators=(",", ":")).encode("utf-8")).hexdigest() for row in rows],
+                    })
+                    writer.write_table(pa.Table.from_pydict(values, schema=schema))
+                    row_count += len(rows)
+            ingested_tables_info.append({
+                "table_name": table_name,
+                "bronze_path": str(out_table_path),
+                "row_count": row_count,
+                "bronze_size_bytes": out_table_path.stat().st_size,
+                "bronze_sha256": compute_file_sha256(out_table_path),
+            })
 
     return {
         "source_name": "crm_properati",

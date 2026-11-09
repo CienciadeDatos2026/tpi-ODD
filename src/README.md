@@ -1,5 +1,11 @@
 # Código reutilizable
 
-Esta carpeta queda reservada para los lectores de fuentes, normalización, validaciones y demás lógica compartida que se implemente a partir de E1.
+- `io/`: lectores de CSV, JSON, Excel y SQLite en modo de solo lectura.
+- `bronze/`: orquestación de ingesta y manifiesto.
+- `silver/`: normalización, cuarentena, tablas conformadas y reporte técnico.
+- `gold/`: candidatos, secuencias, alertas, agregaciones y validación de claves.
+- `utils/paths.py`: rutas relativas a la raíz del proyecto.
+- `utils/database.py`: conexiones DuckDB limitadas en memoria e hilos, con temporales locales.
+- `utils/hashing.py`: hashes de archivos y registros completos.
 
-La estructura de módulos y las dependencias se definirán con los esquemas reales y la consigna correspondiente.
+El punto de entrada es `main.py`. El análisis de fuentes se reproduce con `scripts/profile_sources.py`. Los límites de los detectores y la evidencia de la ejecución se registran en [E1](../docs/E1-ingenieria-datos/README.md).

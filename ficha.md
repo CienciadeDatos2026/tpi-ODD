@@ -100,7 +100,7 @@ Usarlos sería hacer trampa sin darnos cuenta, porque no existen en el momento e
 
 **Fuentes complementarias propuestas:** historial de publicación para reconstruir bajas, altas y cambios; CRM si sus tablas permiten relacionar publicaciones e inmobiliarias. Se confirmarán las claves y la utilidad real al abrirlas.
 
-**Recorte temporal:** pendiente de verificar fechas mínimas y máximas de cada fuente. El contexto informa que los sistemas internos llegan hasta el 31 de julio de 2026; eso no garantiza que todas las fuentes compartan período ni fecha de exportación.
+**Recorte temporal E1:** se verificaron mínimos, máximos y fechas no interpretables por fuente en el [análisis de datos](docs/E1-ingenieria-datos/analisis-fuentes.md). El corte analítico de los sistemas internos es el 31 de julio de 2026; el catálogo también contiene bajas posteriores que no se consideran ocurridas al corte. Las fuentes conservan sus períodos y fechas de exportación diferentes.
 
 
 ## 7. Preguntas que todavía no sabemos responder
@@ -118,7 +118,7 @@ Usarlos sería hacer trampa sin darnos cuenta, porque no existen en el momento e
 
 ## 8. Qué datos necesitamos
 
-**Estado de inspección:** no se abrieron los archivos del paquete. Las rutas siguientes son las anunciadas y se ubican dentro de `data/0-raw/`; las columnas, tablas, hojas, cantidades y fechas reales siguen pendientes de verificación. Los problemas observados y los parámetros efectivos de lectura se registrarán en [el inventario](docs/referencias/inventario-fuentes.md).
+**Estado de inspección E1:** se analizaron catálogo, feed, NEA, historial, las siete tablas CRM y reclamos. El [análisis y diccionario de fuentes reales](docs/E1-ingenieria-datos/analisis-fuentes.md) registra columnas, conteos, fechas, calidad y relaciones. El resto de fuentes sigue sin descargarse. La [ejecución de capas](docs/E1-ingenieria-datos/ejecucion-capas.md) registra resultados técnicos y límites de negocio.
 
 | Fuente | Archivo o carpeta en `data/0-raw/` | Qué información necesitamos |
 | --- | --- | --- |
@@ -135,7 +135,7 @@ Todos los avisos pasan a un esquema común que conserva la fuente de origen y el
 
 **Descartadas inicialmente del modelo:** `usuarios.csv`, `navegacion/`, `campanias.csv`, `emprendimientos/` y `plan_obras_nea.csv`, sin uso directo previsto en este prototipo; `consultas/` y las tablas de visitas, reservas y operaciones de `crm_properati.sqlite`, porque sus eventos posteriores no están disponibles al dar de alta un aviso. Se hará igualmente un reconocimiento básico de todas las fuentes del paquete, como pide E0, y se justificará su inclusión o descarte en el inventario.
 
-**Documentos internos y fuentes externas:** la política de publicación, los protocolos y el manual de tasación se anuncian para antes de la entrega 4; sus archivos y ubicación están pendientes de publicación. La política se incorporaría al RAG para recuperar reglas, sanciones y derecho a descargo. Tras la inspección de los datos en V1, se incorporó como fuente externa complementaria la serie histórica diaria de tipo de cambio oficial/MEP (ingestada en Bronze con caché local y archivo de respaldo offline) para normalizar y comparar de forma homogénea los precios publicados en ARS y USD a la fecha de alta del aviso mediante un cruce por fecha hábil disponible (forward fill / ASOF join).
+**Documentos internos y fuentes externas:** la política de publicación, los protocolos y el manual de tasación se anuncian para antes de la entrega 4; sus archivos y ubicación están pendientes de publicación. La política se incorporaría al RAG para recuperar reglas, sanciones y derecho a descargo. Tras la inspección de los datos en V1, se incorporó como fuente externa complementaria la serie histórica diaria del dólar oficial de venta de ArgentinaDatos (no MEP) (ingestada en Bronze con caché local y archivo de respaldo offline) para normalizar y comparar de forma homogénea los precios publicados en ARS y USD a la fecha de alta del aviso mediante un cruce por fecha hábil disponible (forward fill / ASOF join).
 
 **Gold esperada:**
 

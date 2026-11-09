@@ -1,12 +1,12 @@
 # Inventario inicial de fuentes
 
-**Estado:** pendiente de descarga y apertura de archivos.
+**Estado E1:** catálogo, feed, NEA, historial, CRM y reclamos inspeccionados el 9 de noviembre de 2026. El detalle vigente está en [Análisis de fuentes E1](../E1-ingenieria-datos/analisis-fuentes.md).
 
 **Origen del listado:** [descripción de las fuentes](../../data/README.md), [contexto](organizacion.md) y [caso 9](situacion-09.md).
 
 **Ubicación local acordada para el proyecto:** `data/0-raw/`, según [la guía de capas](../../data/README.md).
 
-Los nombres y formatos siguientes son los anunciados por la cátedra. No se pudo listar el Drive desde las herramientas de esta sesión y no hay archivos del paquete en el repositorio. No se conocen todavía sus columnas, cantidades de filas ni rangos temporales reales.
+Este documento conserva el relevamiento inicial de E0. Las columnas, cantidades, fechas y relaciones comprobadas de las fuentes descargadas están en el documento E1 enlazado arriba. Los campos “pendiente” del esquema inicial no sustituyen esa inspección.
 
 ## Fuentes anunciadas y prioridad propuesta
 

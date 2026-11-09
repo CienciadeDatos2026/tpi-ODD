@@ -230,13 +230,13 @@ Todas las tablas Gold se alimentan exclusivamente de la capa Silver conformada:
 Para cumplir íntegramente la consigna de la Entrega 1, se incorporan tres componentes obligatorios:
 
 ### 4.1. Contrato Formal de Datos (`docs/contrato_datos_gold.md`)
-Además del módulo ejecutable [`src/gold/contracts.py`](file:///c:/Users/usuario/OneDrive/Escritorio/Facu/tpi-ODD/src/gold/contracts.py), se publica un documento markdown formal en [`docs/contrato_datos_gold.md`](file:///c:/Users/usuario/OneDrive/Escritorio/Facu/tpi-ODD/docs/contrato_datos_gold.md) con:
+Además del módulo ejecutable [`src/gold/contracts.py`](../src/gold/contracts.py), se publica un documento markdown formal en [`docs/contrato_datos_gold.md`](../docs/contrato_datos_gold.md) con:
 - Especificación de grano y claves primarias/foráneas de cada tabla.
 - Diccionario completo de datos y significado de cada columna.
 - Garantías de calidad y aserciones matemáticas verificables.
 
 ### 4.2. Ejecución Completa con un Solo Comando (`main.py`)
-Se implementa un punto de entrada en la raíz del proyecto ([`main.py`](file:///c:/Users/usuario/OneDrive/Escritorio/Facu/tpi-ODD/main.py)) que permite ejecutar el pipeline de ingeniería de datos completo de principio a fin:
+Se implementa un punto de entrada en la raíz del proyecto ([`main.py`](../main.py)) que permite ejecutar el pipeline de ingeniería de datos completo de principio a fin:
 ```powershell
 python main.py
 ```
@@ -284,8 +284,8 @@ Al finalizar la construcción, `quality.py` generará `data/3-gold/gold_quality_
 
 ## 7. Entregables Proyectados para la Capa Gold
 
-1. **Código Fuente:** Paquete modular [`src/gold/`](file:///c:/Users/usuario/OneDrive/Escritorio/Facu/tpi-ODD/src/gold/) y orquestador [`main.py`](file:///c:/Users/usuario/OneDrive/Escritorio/Facu/tpi-ODD/main.py).
-2. **Contrato de Datos:** [`docs/contrato_datos_gold.md`](file:///c:/Users/usuario/OneDrive/Escritorio/Facu/tpi-ODD/docs/contrato_datos_gold.md).
+1. **Código Fuente:** Paquete modular [`src/gold/`](../src/gold/) y orquestador [`main.py`](../main.py).
+2. **Contrato de Datos:** [`docs/contrato_datos_gold.md`](../docs/contrato_datos_gold.md).
 3. **Archivos de Datos:** 5 Parquets en `data/3-gold/` + `gold_quality_report.json`.
-4. **Notebook Interactivo:** [`notebooks/03_modelado_gold.ipynb`](file:///c:/Users/usuario/OneDrive/Escritorio/Facu/tpi-ODD/notebooks/03_modelado_gold.ipynb) con análisis de deduplicación, republicaciones, contradicciones y respuesta a las preguntas gerenciales.
+4. **Notebook Interactivo:** [`notebooks/E1-ingenieria-datos/gold/03_modelado_gold.ipynb`](../notebooks/E1-ingenieria-datos/gold/03_modelado_gold.ipynb) con análisis de deduplicación, republicaciones, contradicciones y respuesta a las preguntas gerenciales.
 5. **Documentación:** Actualización de `ficha.md` con los hallazgos y métricas consolidadas.

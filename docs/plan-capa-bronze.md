@@ -82,7 +82,7 @@ Para evitar sobrepasar las responsabilidades de la capa Bronze (las cuales será
 - **Ajustes Técnicos Clave:**
   1. **`all_varchar=true`:** DuckDB infiere tipos leyendo las primeras filas; si en filas avanzadas aparecen cadenas de texto en columnas supuestamente numéricas, la ingesta falla. Con `all_varchar=true`, el 100% de las filas ingresa intacto.
   2. **`_batch_id` como constante inyectada:** Se genera `batch_id = str(uuid.uuid4())` una sola vez en Python al iniciar la corrida y se inyecta como constante literal en el query. Esto evita que `uuid()` genere 850.000 identificadores distintos que arruinen la compresión por diccionario en Parquet.
-  3. **`_record_hash` nativo en DuckDB:** Se calcula vectorialmente en SQL con `sha256(concat_ws('|', COLUMNS(*)))`, evitando iterar fila por fila en Python.
+  3. **`_record_hash` nativo en DuckDB:** Se calcula sobre la fila completa con `sha256(to_json(source))`. La expresión anterior con `COLUMNS(*)` expandía una columna de hash por campo y fue corregida durante la ejecución E1.
 - **Consulta de Extracción:**
   ```sql
   COPY (
@@ -92,8 +92,8 @@ Para evitar sobrepasar las responsabilidades de la capa Bronze (las cuales será
           'catalogo' AS _source_system,
           CURRENT_TIMESTAMP AS _ingestion_timestamp,
           '{batch_id}' AS _batch_id,
-          sha256(concat_ws('|', COALESCE(COLUMNS(*)::VARCHAR, '__NULL__'))) AS _record_hash
-      FROM read_csv_auto('data/0-raw/catalogo_avisos.csv', all_varchar=true, ignore_errors=false)
+          sha256(to_json(source)) AS _record_hash
+      FROM read_csv_auto('data/0-raw/catalogo_avisos.csv', all_varchar=true, ignore_errors=false) AS source
   ) TO 'data/1-bronze/bronze_catalogo_avisos.parquet' (FORMAT PARQUET, COMPRESSION ZSTD);
   ```
 - **Salida:** `data/1-bronze/bronze_catalogo_avisos.parquet`.
@@ -169,7 +169,7 @@ Para asegurar cobertura total desde Bronze sin retrabajo futuro:
 | `_source_system` | VARCHAR | Identificador del sistema de origen (`catalogo`, `feed`, `red_nea`, `historial`, `crm`, `reclamos`). | Literal por sistema. |
 | `_ingestion_timestamp` | TIMESTAMP | Marca temporal exacta UTC en la que se ejecutó la ingesta. | Generado en la sesión de carga. |
 | `_batch_id` | VARCHAR | Identificador único de ejecución o lote (UUID v4). | **Constante única generada en Python (`uuid.uuid4()`)** e inyectada en todas las tablas y en el manifiesto. |
-| `_record_hash` | VARCHAR | Hash SHA-256 de la tupla cruda para auditoría y control de cambios. | **Calculado nativamente en DuckDB** vía `sha256(concat_ws('\|', COALESCE(COLUMNS(*)::VARCHAR, '__NULL__')))` para máxima velocidad y prevención de colisiones en nulos. |
+| `_record_hash` | VARCHAR | Hash SHA-256 de la fila completa para auditoría y control de cambios; no es la identidad de una propiedad. | En CSV se usa `sha256(to_json(source))`; en feed, `struct_pack` excluye los metadatos del archivo. |
 
 ### 3.2. Manifiesto de Ingesta (`data/1-bronze/ingestion_manifest.json`)
 Al concluir la ingesta, se genera un archivo de auditoría consolidado con los hashes de archivo a nivel de sistema de archivos (`raw_sha256` y `bronze_sha256`), garantizando trazabilidad e idempotencia liviana:
@@ -277,7 +277,7 @@ src/
     └── hashing.py             # Funciones de hash SHA-256 para archivos y auditoría
 ```
 
-### 5.2. Notebook de Ejecución (`notebooks/01_ingesta_bronze.ipynb`)
+### 5.2. Notebook de Ejecución (`notebooks/E1-ingenieria-datos/bronze/01_ingesta_bronze.ipynb`)
 El notebook orquestará los siguientes pasos:
 1. **Inicialización:** Generación de `batch_id = str(uuid.uuid4())` y chequeo de librerías.
 2. **Inspección de `data/0-raw/`:** Listado de archivos presentes, detección de fuentes opcionales (`reclamos.csv`, `captaciones`, etc.).

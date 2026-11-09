@@ -191,13 +191,13 @@ def build_pares_candidatos(con: duckdb.DuckDBPyConnection, gold_dir: Path) -> in
                 -- Similitud Jaccard de títulos
                 COALESCE(jaccard(tit_a, tit_b), 0.0) AS similitud_titulo_jaccard,
                 -- Detección de departamentos distintos en el mismo edificio (ej. "3° A" vs. "5° B")
-                (
+                COALESCE((
                     (dir_a IS NOT NULL AND dir_b IS NOT NULL AND dir_a = dir_b)
                     AND (
                         regexp_extract(tit_a, '(\\d+)\\s*(piso|°|º|ambientes)', 1) != 
                         regexp_extract(tit_b, '(\\d+)\\s*(piso|°|º|ambientes)', 1)
                     )
-                ) AS mismo_edificio_distinto_depto,
+                ), FALSE) AS mismo_edificio_distinto_depto,
                 -- Regla de lotes y terrenos
                 (tipo_propiedad IN ('terreno', 'lote')) AS es_terreno_lote_flag,
                 -- Ponderación global multicriterio de similitud [0.0 - 1.0]
@@ -230,7 +230,8 @@ def build_pares_candidatos(con: duckdb.DuckDBPyConnection, gold_dir: Path) -> in
             CASE 
                 WHEN es_terreno_lote_flag OR mismo_edificio_distinto_depto THEN
                     CASE WHEN score_similitud_global >= 0.70 THEN 'revision_humana' ELSE 'descarte' END
-                WHEN score_similitud_global >= 0.90 AND (distancia_metros IS NULL OR distancia_metros <= 50) THEN 'unificacion_automatica'
+                -- E1: todas las sugerencias requieren revisión hasta validar los umbrales.
+                WHEN score_similitud_global >= 0.90 AND (distancia_metros IS NULL OR distancia_metros <= 50) THEN 'revision_humana'
                 WHEN score_similitud_global >= 0.70 THEN 'revision_humana'
                 ELSE 'descarte'
             END AS zona_decision

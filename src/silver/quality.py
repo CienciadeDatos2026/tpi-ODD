@@ -5,6 +5,7 @@ from typing import Dict, Any, List
 import json
 import datetime
 import duckdb
+from src.utils.database import connect_analytics
 
 
 def generate_quality_report(
@@ -12,7 +13,7 @@ def generate_quality_report(
     report_path: Path
 ) -> Dict[str, Any]:
     """Genera el reporte de calidad técnica y completitud de silver_avisos."""
-    con = duckdb.connect(":memory:")
+    con = connect_analytics()
     avisos_pq = (silver_dir / "silver_avisos.parquet").as_posix()
     quar_pq = (silver_dir / "silver_avisos_quarantine.parquet").as_posix()
 
@@ -69,6 +70,35 @@ def generate_quality_report(
         FROM read_parquet('{avisos_pq}')
     """).fetchone()
 
+    null_ids, distinct_ids, converted, eligible = con.execute(f"""
+        SELECT count(*) FILTER (WHERE surrogate_aviso_id IS NULL),
+               count(DISTINCT surrogate_aviso_id),
+               count(*) FILTER (WHERE moneda IN ('ARS','USD') AND precio>0 AND precio_usd_normalizado IS NOT NULL),
+               count(*) FILTER (WHERE moneda IN ('ARS','USD') AND precio>0)
+        FROM read_parquet('{avisos_pq}')
+    """).fetchone()
+    inm_pq = (silver_dir / 'silver_inmobiliarias.parquet').as_posix()
+    orphan_agencies = con.execute(f"""
+        SELECT count(*) FROM read_parquet('{avisos_pq}') a
+        LEFT JOIN read_parquet('{inm_pq}') i USING (id_inmobiliaria)
+        WHERE a.id_inmobiliaria IS NOT NULL AND i.id_inmobiliaria IS NULL
+    """).fetchone()[0]
+    bronze_dir = silver_dir.parent / '1-bronze'
+    original_rows = sum(con.execute(f"SELECT count(*) FROM read_parquet('{(bronze_dir/name).as_posix()}')").fetchone()[0]
+                        for name in ('bronze_catalogo_avisos.parquet', 'bronze_feed_inmobiliarias.parquet', 'bronze_red_nea.parquet'))
+    guarantees = {
+        'ids_nulos': null_ids,
+        'ids_duplicados': total_avisos - distinct_ids,
+        'inmobiliarias_sin_correspondencia': orphan_agencies,
+        'filas_bronze_avisos': original_rows,
+        'balance_bronze_silver_cuarentena': original_rows == total_avisos + total_quarantine,
+    }
+    guarantees['cumple_controles_tecnicos'] = (
+        null_ids == 0 and total_avisos == distinct_ids and orphan_agencies == 0
+        and guarantees['balance_bronze_silver_cuarentena']
+    )
+    table_counts = {p.stem: con.execute(f"SELECT count(*) FROM read_parquet('{p.as_posix()}')").fetchone()[0]
+                    for p in sorted(silver_dir.glob('silver_*.parquet'))}
     con.close()
 
     report_data = {
@@ -77,6 +107,12 @@ def generate_quality_report(
         "desglose_por_fuente": {r[0]: r[1] for r in fuentes_counts},
         "total_registros_cuarentena": total_quarantine,
         "desglose_cuarentena": quarantine_breakdown,
+        "conteos_tablas": table_counts,
+        "garantias_calidad": guarantees,
+        "completitud_id": 1 - null_ids / total_avisos if total_avisos else 0,
+        "tasa_coordenadas_validas": 1 - (flags_summary[0] or 0) / total_avisos if total_avisos else 0,
+        "tasa_conversion_usd": converted / eligible if eligible else None,
+        "tasa_superficie_consistente": 1 - (flags_summary[1] or 0) / total_avisos if total_avisos else 0,
         "flags_calidad_activados": {
             "coordenadas_invalidas_flag": flags_summary[0],
             "superficie_inconsistente_flag": flags_summary[1],

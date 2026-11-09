@@ -6,8 +6,9 @@ Preserva los datos del feed estructurado e inyecta linaje por archivo mensual.
 from pathlib import Path
 from typing import Dict, Any, List
 import duckdb
+from src.utils.database import connect_analytics
 
-from src.utils.hashing import compute_file_sha256
+from src.utils.hashing import compute_file_sha256, record_hash_sql
 
 
 def ingest_feed(feed_dir: Path, output_path: Path, batch_id: str) -> Dict[str, Any]:
@@ -15,7 +16,7 @@ def ingest_feed(feed_dir: Path, output_path: Path, batch_id: str) -> Dict[str, A
     if not feed_dir.exists():
         raise FileNotFoundError(f"No se encontró el directorio del feed en: {feed_dir}")
 
-    json_files = list(feed_dir.glob("*.json"))
+    json_files = sorted(feed_dir.glob("*.json"))
     if not json_files:
         return {
             "source_name": "feed_inmobiliarias",
@@ -26,8 +27,12 @@ def ingest_feed(feed_dir: Path, output_path: Path, batch_id: str) -> Dict[str, A
     feed_glob_path = (feed_dir / "*.json").as_posix()
     out_sql_path = output_path.as_posix()
 
-    con = duckdb.connect(":memory:")
+    con = connect_analytics()
 
+    columns = [row[0] for row in con.execute(
+        f"DESCRIBE SELECT * FROM read_json_auto('{feed_glob_path}', filename=true)"
+    ).fetchall() if row[0] != "filename"]
+    hash_expression = record_hash_sql(columns)
     query = f"""
     COPY (
         SELECT 
@@ -36,8 +41,8 @@ def ingest_feed(feed_dir: Path, output_path: Path, batch_id: str) -> Dict[str, A
             'feed' AS _source_system,
             CURRENT_TIMESTAMP AS _ingestion_timestamp,
             '{batch_id}' AS _batch_id,
-            sha256(concat_ws('|', COALESCE(COLUMNS(*)::VARCHAR, '__NULL__'))) AS _record_hash
-        FROM read_json_auto('{feed_glob_path}', filename=true)
+            {hash_expression} AS _record_hash
+        FROM read_json_auto('{feed_glob_path}', filename=true) AS source
     ) TO '{out_sql_path}' (FORMAT PARQUET, COMPRESSION ZSTD);
     """
 

@@ -10,6 +10,7 @@ import hashlib
 import json
 import datetime
 import duckdb
+from src.utils.database import connect_analytics
 import pandas as pd
 
 from src.utils.paths import get_bronze_dir, get_silver_dir
@@ -38,7 +39,7 @@ def transform_silver() -> Dict[str, Any]:
     print("-> 0. Verificando serie histórica de tipo de cambio...")
     ensure_exchange_rate_bronze()
 
-    con = duckdb.connect(":memory:")
+    con = connect_analytics()
     con.execute("SET preserve_insertion_order = false;")
 
     # 1. Padrón Maestro de Inmobiliarias (CRM + Red NEA Sintéticas)
@@ -71,14 +72,14 @@ def transform_silver() -> Dict[str, Any]:
 
     # Procesar Red NEA para agencias sintéticas y avisos
     print("-> 2. Procesando Red NEA (~2.5k filas)...")
-    nea_excel_path = bronze_dir.parent / "0-raw" / "red_nea" / "avisos_red_nea.xlsx"
+    nea_bronze_path = bronze_dir / "bronze_red_nea.parquet"
     nea_rows = []
     synthetic_agencies = []
 
-    if nea_excel_path.exists():
-        xl = pd.ExcelFile(nea_excel_path)
-        for sheet in xl.sheet_names:
-            df_s = pd.read_excel(nea_excel_path, sheet_name=sheet, header=2, dtype=str)
+    if nea_bronze_path.exists():
+        nea_source = pd.read_parquet(nea_bronze_path)
+        for sheet in sorted(nea_source['_sheet_name'].unique()):
+            df_s = nea_source.loc[nea_source['_sheet_name'].eq(sheet), [c for c in nea_source.columns if not c.startswith('_')]].copy()
             df_s.columns = [
                 'codigo', 'fecha_publicacion', 'tipo', 'barrio_zona', 'direccion',
                 'dormitorios', 'superficie', 'precio', 'moneda', 'contacto', 'observaciones'
@@ -127,7 +128,8 @@ def transform_silver() -> Dict[str, Any]:
                     "moneda": moneda,
                     "superficie_total_m2": sup_tot,
                     "superficie_cubierta_m2": None,
-                    "ambientes": dorm + 1 if dorm else None,
+                    # Dormitorios no determina ambientes: no se imputa sin evidencia.
+                    "ambientes": None,
                     "dormitorios": dorm,
                     "banios": None,
                     "latitud": None,
@@ -191,7 +193,7 @@ def transform_silver() -> Dict[str, Any]:
                 TRY_CAST(c.bathrooms AS BIGINT) as ban,
                 TRY_CAST(c.lat AS DOUBLE) as lat_raw,
                 TRY_CAST(c.lon AS DOUBLE) as lon_raw,
-                c.l2, c.l3, c.l4,
+                c.l1, c.l2, c.l3, c.l4, c.l5,
                 c.title, c.description,
                 TRY_CAST(c.start_date AS DATE) as start_d,
                 CASE WHEN c.end_date LIKE '9999%' THEN NULL ELSE TRY_CAST(c.end_date AS DATE) END as end_d,
@@ -238,10 +240,10 @@ def transform_silver() -> Dict[str, Any]:
                 WHEN lat_raw < -50 AND lon_raw > -40 THEN lat_raw 
                 ELSE lon_raw 
             END as longitud,
-            'Argentina' as pais,
+            trim(l1) as pais,
             trim(l2) as provincia_norm,
             trim(l3) as localidad_norm,
-            trim(l4) as barrio_norm,
+            COALESCE(NULLIF(trim(l5), ''), CASE WHEN lower(trim(l2)) = 'capital federal' THEN trim(l3) END) as barrio_norm,
             NULL::VARCHAR as direccion_limpia,
             title as titulo_original,
             regexp_replace(regexp_replace(lower(title), '<[^>]+>', ' ', 'g'), '\\s+', ' ', 'g') as titulo_limpio,
@@ -249,7 +251,7 @@ def transform_silver() -> Dict[str, Any]:
             regexp_replace(regexp_replace(lower(description), '<[^>]+>', ' ', 'g'), '\\s+', ' ', 'g') as descripcion_limpia,
             start_d as fecha_alta,
             end_d as fecha_baja,
-            (end_d IS NULL) as es_activo,
+            (start_d <= '2026-07-31'::DATE AND (end_d IS NULL OR end_d > '2026-07-31'::DATE)) as es_activo,
             fotos as cantidad_fotos,
             CASE WHEN upper(trim(apto_credito)) IN ('SI', 'S') THEN TRUE WHEN upper(trim(apto_credito)) IN ('NO', 'N') THEN FALSE ELSE NULL END as apto_credito,
             (
@@ -281,6 +283,7 @@ def transform_silver() -> Dict[str, Any]:
                 TRY_CAST(caracteristicas.dormitorios AS BIGINT) as dorm,
                 TRY_CAST(ubicacion.coordenadas[1] AS DOUBLE) as lat_raw,
                 TRY_CAST(ubicacion.coordenadas[2] AS DOUBLE) as lon_raw,
+                ubicacion.pais as pais_raw,
                 ubicacion.provincia as prov_raw,
                 trim(replace(ubicacion.localidad, '"', '')) as loc_raw,
                 titulo::VARCHAR as tit_raw,
@@ -326,7 +329,7 @@ def transform_silver() -> Dict[str, Any]:
                 WHEN lat_raw < -50 AND lon_raw > -40 THEN lat_raw 
                 ELSE lon_raw 
             END as longitud,
-            'Argentina' as pais,
+            trim(pais_raw) as pais,
             trim(prov_raw) as provincia_norm,
             trim(loc_raw) as localidad_norm,
             NULL::VARCHAR as barrio_norm,
@@ -337,7 +340,7 @@ def transform_silver() -> Dict[str, Any]:
             regexp_replace(regexp_replace(lower(desc_raw), '<[^>]+>', ' ', 'g'), '\\s+', ' ', 'g') as descripcion_limpia,
             start_d as fecha_alta,
             end_d as fecha_baja,
-            (end_d IS NULL) as es_activo,
+            (start_d <= '2026-07-31'::DATE AND (end_d IS NULL OR end_d > '2026-07-31'::DATE)) as es_activo,
             fotos as cantidad_fotos,
             NULL::BOOLEAN as apto_credito,
             (
@@ -374,11 +377,13 @@ def transform_silver() -> Dict[str, Any]:
                 CASE 
                     WHEN id_origen IS NULL THEN 'ID_ORIGEN_NULO'
                     WHEN precio < 0 THEN 'PRECIO_NEGATIVO'
+                    WHEN pais IS NOT NULL AND lower(trim(pais)) != 'argentina' THEN 'FUERA_ALCANCE_NACIONAL'
                     ELSE 'DESCONOCIDO'
                 END as quarantine_reason,
                 '{datetime.datetime.now().isoformat()}' as quarantine_timestamp
             FROM v_all_avisos_raw v
             WHERE id_origen IS NULL OR precio < 0
+               OR (pais IS NOT NULL AND lower(trim(pais)) != 'argentina')
         ) TO '{quarantine_pq}' (FORMAT PARQUET, COMPRESSION ZSTD, COMPRESSION_LEVEL 1);
     """)
     n_quar = con.execute(f"SELECT COUNT(*) FROM read_parquet('{quarantine_pq}')").fetchone()[0]
@@ -434,6 +439,7 @@ def transform_silver() -> Dict[str, Any]:
             FROM (
                 SELECT * FROM v_all_avisos_raw
                 WHERE id_origen IS NOT NULL AND (precio IS NULL OR precio >= 0)
+                  AND (pais IS NULL OR lower(trim(pais)) = 'argentina')
             ) a
             ASOF LEFT JOIN (SELECT fecha, tipo_cambio_usd FROM read_parquet('{tc_pq}') ORDER BY fecha) tc
                 ON a.fecha_alta >= tc.fecha
@@ -493,8 +499,8 @@ def transform_silver() -> Dict[str, Any]:
                     TRY_STRPTIME(f_trans, '%Y-%m-%d')
                 ) as fecha_evento,
                 tipo_evento,
-                TRY_CAST(replace(replace(p_ant_raw, '.', ''), ',', '.') AS DOUBLE) as precio_anterior,
-                TRY_CAST(replace(replace(p_nue_raw, '.', ''), ',', '.') AS DOUBLE) as precio_nuevo,
+                COALESCE(TRY_CAST(p_ant_raw AS DOUBLE), TRY_CAST(replace(replace(p_ant_raw, '.', ''), ',', '.') AS DOUBLE)) as precio_anterior,
+                COALESCE(TRY_CAST(p_nue_raw AS DOUBLE), TRY_CAST(replace(replace(p_nue_raw, '.', ''), ',', '.') AS DOUBLE)) as precio_nuevo,
                 moneda,
                 motivo_baja
             FROM raw_h
@@ -515,8 +521,8 @@ def transform_silver() -> Dict[str, Any]:
                 sha256('catalogo:' || trim(id_aviso::VARCHAR)) as surrogate_aviso_id,
                 id_inmobiliaria::VARCHAR as id_inmobiliaria,
                 TRY_CAST(fecha_captacion AS DATE) as fecha_captacion,
-                TRY_CAST(replace(replace(precio_pedido_dueno, '.', ''), ',', '.') AS DOUBLE) as precio_pedido_dueno,
-                TRY_CAST(replace(replace(tasacion, '.', ''), ',', '.') AS DOUBLE) as tasacion,
+                COALESCE(TRY_CAST(precio_pedido_dueno AS DOUBLE), TRY_CAST(replace(replace(precio_pedido_dueno, '.', ''), ',', '.') AS DOUBLE)) as precio_pedido_dueno,
+                COALESCE(TRY_CAST(tasacion AS DOUBLE), TRY_CAST(replace(replace(tasacion, '.', ''), ',', '.') AS DOUBLE)) as tasacion,
                 upper(trim(moneda)) as moneda,
                 lower(trim(tipo_contrato)) as tipo_contrato
             FROM read_parquet('{cap_bronze_pq}')
@@ -525,9 +531,32 @@ def transform_silver() -> Dict[str, Any]:
     n_cap = con.execute(f"SELECT COUNT(*) FROM read_parquet('{cap_pq}')").fetchone()[0]
     print(f"-> silver_captaciones persistido ({n_cap:,} captaciones)")
 
+    # Reclamos: evidencia posterior, separada de las variables del detector al alta.
+    reclamos_bronze = bronze_dir / 'bronze_reclamos.parquet'
+    if reclamos_bronze.exists():
+        reclamos_out = (silver_dir / 'silver_reclamos.parquet').as_posix()
+        con.execute(f"""
+            COPY (
+                SELECT trim(id_reclamo) AS id_reclamo,
+                       trim(id_inmobiliaria) AS id_inmobiliaria,
+                       TRY_CAST(fecha AS DATE) AS fecha_reclamo,
+                       lower(trim(canal)) AS canal,
+                       lower(trim(categoria)) AS categoria,
+                       texto AS texto_original,
+                       lower(trim(prioridad_asignada)) AS prioridad_asignada,
+                       TRY_CAST(fecha_resolucion AS DATE) AS fecha_resolucion,
+                       date_diff('day', TRY_CAST(fecha AS DATE), TRY_CAST(fecha_resolucion AS DATE)) AS dias_hasta_resolucion,
+                       (TRY_CAST(fecha_resolucion AS DATE) < TRY_CAST(fecha AS DATE)) AS fecha_resolucion_inconsistente_flag,
+                       _source_file, _batch_id, _record_hash
+                FROM read_parquet('{reclamos_bronze.as_posix()}')
+            ) TO '{reclamos_out}' (FORMAT PARQUET, COMPRESSION ZSTD, COMPRESSION_LEVEL 1)
+        """)
+
     # 6. Reporte de Calidad
     print("-> 8. Generando silver_quality_report.json...")
     report = generate_quality_report(silver_dir, silver_dir / "silver_quality_report.json")
+    if not report['garantias_calidad']['cumple_controles_tecnicos']:
+        raise ValueError('Fallaron controles técnicos Silver; consultar silver_quality_report.json.')
     print("=== Transformación Capa Silver Finalizada con Éxito ===")
 
     con.close()

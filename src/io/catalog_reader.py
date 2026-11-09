@@ -8,6 +8,7 @@ como constante literal única.
 from pathlib import Path
 from typing import Dict, Any
 import duckdb
+from src.utils.database import connect_analytics
 
 from src.utils.hashing import compute_file_sha256
 
@@ -21,7 +22,7 @@ def ingest_catalog(raw_path: Path, output_path: Path, batch_id: str) -> Dict[str
     raw_sha256 = compute_file_sha256(raw_path)
 
     # Conexión DuckDB en memoria
-    con = duckdb.connect(":memory:")
+    con = connect_analytics()
     con.execute("SET preserve_insertion_order = false;")
 
     # Normalizar rutas para SQL (compatibilidad Windows / POSIX)
@@ -36,8 +37,8 @@ def ingest_catalog(raw_path: Path, output_path: Path, batch_id: str) -> Dict[str
             'catalogo' AS _source_system,
             CURRENT_TIMESTAMP AS _ingestion_timestamp,
             '{batch_id}' AS _batch_id,
-            sha256(concat_ws('|', COALESCE(COLUMNS(*)::VARCHAR, '__NULL__'))) AS _record_hash
-        FROM read_csv_auto('{raw_sql_path}', all_varchar=true, ignore_errors=false)
+            sha256(to_json(source)) AS _record_hash
+        FROM read_csv_auto('{raw_sql_path}', all_varchar=true, ignore_errors=false) AS source
     ) TO '{out_sql_path}' (FORMAT PARQUET, COMPRESSION ZSTD, COMPRESSION_LEVEL 1);
     """
 

@@ -5,11 +5,12 @@ from typing import Dict, Any
 import datetime
 import json
 import duckdb
+from src.utils.database import connect_analytics
 
 
 def generate_gold_quality_report(gold_dir: Path, report_path: Path) -> Dict[str, Any]:
     """Valida los contratos de datos y genera gold_quality_report.json."""
-    con = duckdb.connect(":memory:")
+    con = connect_analytics()
 
     unif_pq = (gold_dir / "avisos_unificados.parquet").as_posix()
     pares_pq = (gold_dir / "pares_candidatos.parquet").as_posix()
@@ -85,10 +86,42 @@ def generate_gold_quality_report(gold_dir: Path, report_path: Path) -> Dict[str,
         GROUP BY tipo_contradiccion
     """).fetchall()
 
+    primary_keys = {
+        'avisos_unificados': ('surrogate_aviso_id',),
+        'pares_candidatos': ('id_par',),
+        'eventos_republicacion': ('id_republicacion',),
+        'flags_contradiccion': ('id_contradiccion',),
+        'resumen_inmobiliaria_mes': ('id_inmobiliaria', 'anio_mes'),
+    }
+    duplicates = {}
+    for table, keys in primary_keys.items():
+        path = (gold_dir / (table + '.parquet')).as_posix()
+        expression = keys[0] if len(keys) == 1 else '(' + ','.join(keys) + ')'
+        duplicates[table] = con.execute(f"SELECT count(*)-count(DISTINCT {expression}) FROM read_parquet('{path}')").fetchone()[0]
+    foreign_keys = {}
+    agencies = (gold_dir.parent / '2-silver/silver_inmobiliarias.parquet').as_posix()
+    for table, column, parent_path, parent_key in (
+        ('avisos_unificados', 'id_inmobiliaria', agencies, 'id_inmobiliaria'),
+        ('pares_candidatos', 'surrogate_aviso_a', unif_pq, 'surrogate_aviso_id'),
+        ('pares_candidatos', 'surrogate_aviso_b', unif_pq, 'surrogate_aviso_id'),
+        ('eventos_republicacion', 'surrogate_aviso_anterior', unif_pq, 'surrogate_aviso_id'),
+        ('eventos_republicacion', 'surrogate_aviso_nuevo', unif_pq, 'surrogate_aviso_id'),
+        ('eventos_republicacion', 'id_inmobiliaria', agencies, 'id_inmobiliaria'),
+        ('flags_contradiccion', 'surrogate_aviso_id', unif_pq, 'surrogate_aviso_id'),
+        ('resumen_inmobiliaria_mes', 'id_inmobiliaria', agencies, 'id_inmobiliaria'),
+    ):
+        path = (gold_dir / (table + '.parquet')).as_posix()
+        foreign_keys[table + '.' + column] = con.execute(f"""
+            SELECT count(*) FROM read_parquet('{path}') child
+            LEFT JOIN read_parquet('{parent_path}') parent ON child.{column}=parent.{parent_key}
+            WHERE child.{column} IS NOT NULL AND parent.{parent_key} IS NULL
+        """).fetchone()[0]
     con.close()
 
     report_data = {
         "execution_timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "alcance": "Controles técnicos de estructura e integridad; no certifica identidad de propiedades, precisión de alertas ni infracciones.",
+        "modo_decision": "E1: todas las sugerencias se envían a revisión humana.",
         "total_registros": {
             "avisos_unificados": n_unif,
             "pares_candidatos": n_pares,
@@ -98,12 +131,14 @@ def generate_gold_quality_report(gold_dir: Path, report_path: Path) -> Dict[str,
         },
         "garantias_calidad": {
             "pks_nulas_totales": sum(null_pks),
+            "pks_duplicadas_por_tabla": duplicates,
+            "fks_huerfanas_por_relacion": foreign_keys,
             "lotes_en_unificacion_automatica": lotes_auto,
             "mismo_edificio_en_unificacion_automatica": edif_auto,
             "republicaciones_fuera_de_ventana_30d": repub_window[2],
             "inconsistencias_logicas_pregunta_1": q1_inconsistencias,
             "cumple_contrato": (
-                sum(null_pks) == 0 and 
+                sum(null_pks) == 0 and sum(duplicates.values()) == 0 and sum(foreign_keys.values()) == 0 and
                 lotes_auto == 0 and 
                 edif_auto == 0 and 
                 repub_window[2] == 0 and 

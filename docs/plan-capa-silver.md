@@ -345,7 +345,7 @@ src/silver/
 └── transform_manager.py   # Orquestador integral de transformación Bronze -> Silver
 ```
 
-### 6.2. Notebook de Ejecución (`notebooks/02_normalizacion_silver.ipynb`)
+### 6.2. Notebook de Ejecución (`notebooks/E1-ingenieria-datos/silver/02_normalizacion_silver.ipynb`)
 El notebook contendrá un flujo interactivo en 6 etapas:
 1. **Carga de Tablas Bronze:** Lectura columnar vectorizada con DuckDB desde `data/1-bronze/` (incluyendo `bronze_tipo_cambio`).
 2. **Aplicación de Normalizadores:** Limpieza geográfica, temporal, conversión ASOF de divisas y normalización taxonómica.
@@ -362,7 +362,7 @@ El notebook contendrá un flujo interactivo en 6 etapas:
 2. Implementar los normalizadores especializados en `src/silver/normalizers/` (incluyendo `currency.py` con ASOF join y `geo.py` con inversión de coordenadas).
 3. Desarrollar el orquestador `transform_manager.py` y las reglas de validación en `quality.py`.
 4. Ejecutar la transformación completa y generar las tablas en `data/2-silver/`.
-5. Documentar y verificar el notebook `notebooks/02_normalizacion_silver.ipynb`.
+5. Documentar y verificar el notebook `notebooks/E1-ingenieria-datos/silver/02_normalizacion_silver.ipynb`.
 
 ---
 

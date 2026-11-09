@@ -40,13 +40,22 @@ def ensure_exchange_rate_bronze() -> Path:
             df = pd.read_csv(fallback_csv)
             df["fecha"] = pd.to_datetime(df["fecha"]).dt.date
         else:
-            # Crear serie de contingencia mínima
-            dates = pd.date_range("2025-01-01", "2026-08-01", freq="D")
-            df = pd.DataFrame({
-                "fecha": [d.date() for d in dates],
-                "tipo_cambio_usd": [1250.0] * len(dates)
-            })
+            raise RuntimeError(
+                "No hay cotizaciones verificables. Descargar la serie oficial o aportar "
+                "data/0-raw/tipo_cambio_fallback.csv; no se generarán tasas ficticias."
+            )
+
+    if df.empty or df['fecha'].duplicated().any() or not df['tipo_cambio_usd'].gt(0).all():
+        raise ValueError('La serie de cotizaciones está vacía, duplicada o contiene tasas inválidas.')
 
     df.to_parquet(parquet_path, index=False)
+    from src.utils.hashing import compute_file_sha256
+    (bronze_dir / 'tipo_cambio_manifest.json').write_text(json.dumps({
+        'source_url': url,
+        'series': 'dólar oficial, venta, ARS por USD; no MEP',
+        'rows': len(df), 'date_min': str(df.fecha.min()), 'date_max': str(df.fecha.max()),
+        'csv_sha256': compute_file_sha256(fallback_csv),
+        'parquet_sha256': compute_file_sha256(parquet_path),
+    }, ensure_ascii=False, indent=2), encoding='utf-8')
     return parquet_path
 

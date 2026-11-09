@@ -14,6 +14,7 @@ import json
 from pathlib import Path
 from typing import Dict, Any
 import duckdb
+from src.utils.database import connect_analytics
 
 from src.utils.paths import get_silver_dir, get_gold_dir
 from src.gold.blocking import build_avisos_unificados, build_pares_candidatos
@@ -30,7 +31,7 @@ def build_gold() -> Dict[str, Any]:
     gold_dir = get_gold_dir()
 
     print("=== Iniciando Construcción Capa Gold (Modelos Especializados) ===")
-    con = duckdb.connect(":memory:")
+    con = connect_analytics()
     con.execute("SET preserve_insertion_order = false;")
 
     # 1. Avisos Unificados
@@ -69,6 +70,8 @@ def build_gold() -> Dict[str, Any]:
     print("-> 6/6. Verificando contrato de datos y generando gold_quality_report.json...")
     report_path = gold_dir / "gold_quality_report.json"
     report = generate_gold_quality_report(gold_dir, report_path)
+    if not report['garantias_calidad']['cumple_contrato']:
+        raise ValueError('Fallaron controles técnicos Gold; consultar gold_quality_report.json.')
 
     elapsed_total = time.time() - t_start
     print(f"=== Construcción Capa Gold Finalizada con Éxito en {elapsed_total:.2f} s ===")
