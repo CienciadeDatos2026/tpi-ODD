@@ -1,6 +1,6 @@
 # Contrato de Datos · Capa Gold (V1)
 
-> **Ejecución local E1 (9 de noviembre de 2026):** los controles verifican estructura, claves y relaciones, no la exactitud de las coincidencias. Todas las sugerencias de pares quedan en `revision_humana`; no hay unificaciones automáticas habilitadas. `id_grupo_propiedad` es una agrupación heurística preliminar, no una identidad física validada. Los eventos de republicación son candidatos por similitud y fechas; aún falta contrastarlos sistemáticamente con el historial y motivos reales. Ninguna alerta ni nivel de riesgo prueba una infracción.
+> **Ejecución local E1 (9 de noviembre de 2026):** los controles verifican estructura, claves y relaciones, no la exactitud de las coincidencias. Todas las sugerencias de pares quedan en `revision_humana`; no hay unificaciones automáticas habilitadas. `id_grupo_propiedad` es una agrupación heurística preliminar, no una identidad física validada. Los eventos de republicación se reconstruyen desde el historial de publicación: son la baja de un aviso seguida de una nueva alta del mismo código. Son un hecho registrado y no una infracción; en los datos actuales todos provienen del feed. Las republicaciones con otro código (misma propiedad, aviso distinto) no se detectan aún y dependen de corregir los pares candidatos. Ninguna alerta ni nivel de riesgo prueba una infracción.
 
 El [análisis de fuentes](E1-ingenieria-datos/analisis-fuentes.md) y la [ejecución registrada](E1-ingenieria-datos/ejecucion-capas.md) describen la carga efectivamente inspeccionada y sus límites.
 
@@ -8,7 +8,7 @@ El [análisis de fuentes](E1-ingenieria-datos/analisis-fuentes.md) y la [ejecuci
 - **Equipo:** ODD · O'Reilly-Driven Decision (Equipo 9)
 - **Situación:** 9 · Avisos a unificar o corregir
 - **Área:** Calidad del Catálogo (Properati)
-- **Versión del Contrato:** 1.0.0 (Entrega 1)
+- **Versión del Contrato:** 1.1.0 (Entrega 1, corrección de republicaciones)
 - **Estado:** Contrato técnico E1 ejecutado / validación de negocio pendiente
 - **Formato de Almacenamiento:** Apache Parquet (Compresión ZSTD) en `data/3-gold/`
 
@@ -32,8 +32,7 @@ erDiagram
     SILVER_INMOBILIARIAS ||--o{ RESUMEN_INMOBILIARIA_MES : "consolida"
     AVISOS_UNIFICADOS ||--o{ PARES_CANDIDATOS : "aviso_A"
     AVISOS_UNIFICADOS ||--o{ PARES_CANDIDATOS : "aviso_B"
-    AVISOS_UNIFICADOS ||--o{ EVENTOS_REPUBLICACION : "aviso_anterior"
-    AVISOS_UNIFICADOS ||--o{ EVENTOS_REPUBLICACION : "aviso_nuevo"
+    AVISOS_UNIFICADOS ||--o{ EVENTOS_REPUBLICACION : "se republica"
     AVISOS_UNIFICADOS ||--o{ FLAGS_CONTRADICCION : "posee"
 
     AVISOS_UNIFICADOS {
@@ -73,14 +72,13 @@ erDiagram
     EVENTOS_REPUBLICACION {
         string id_republicacion PK
         string id_inmobiliaria FK
-        string surrogate_aviso_anterior FK
-        string surrogate_aviso_nuevo FK
+        string surrogate_aviso_id FK
         date fecha_baja_anterior
         date fecha_alta_nuevo
         int dias_transcurridos
-        double diferencia_precio_usd
-        boolean republicacion_sospechosa_flag
-        boolean motivo_legitimo_flag
+        boolean dentro_ventana_30d
+        string motivo_baja_declarado
+        string tipo_evidencia
         string evidencia_auditable
     }
 
@@ -102,8 +100,8 @@ erDiagram
         int total_avisos_activos
         int total_altas_mes
         int total_bajas_mes
-        int republicaciones_sospechosas
-        int republicaciones_legitimas
+        int republicaciones_mes
+        int republicaciones_30d
         boolean republico_mas_de_5_flag
         int total_alertas_contradiccion
         double indice_calidad_catalogo
@@ -182,29 +180,30 @@ erDiagram
 
 ### 3.3. Tabla: `eventos_republicacion`
 - **Archivo:** `data/3-gold/eventos_republicacion.parquet`
-- **Grano:** 1 fila por secuencia de baja y posterior alta de la misma inmobiliaria sobre la misma unidad.
-- **Clave Primaria:** `id_republicacion` (SHA-256 de par de eventos/avisos).
+- **Grano:** 1 fila por cada vez que un aviso se da de baja y vuelve a darse de alta con el mismo código (baja seguida de alta en el historial de publicación).
+- **Clave Primaria:** `id_republicacion` (SHA-256 de `surrogate_aviso_id` + fecha de baja + fecha de alta).
+- **Fuente:** `silver_historial_eventos` (altas y bajas; el precio previo sale del último precio informado antes de la baja). Un alta y una baja del mismo día se ordenan como alta → baja y no forman republicación.
+- **Qué no es:** no compara avisos distintos. Dos avisos de una misma inmobiliaria con códigos diferentes no generan un evento aquí (ese caso es `tipo_evidencia = 'similitud_otro_codigo'`, todavía no implementado).
 
 | Nombre de Campo | Tipo de Dato | Nullable | Reglas de Validación / Dominio |
 | :--- | :--- | :---: | :--- |
 | `id_republicacion` | `VARCHAR` | NO | Hash SHA-256 único de la secuencia. |
-| `id_inmobiliaria` | `VARCHAR` | NO | FK hacia `silver_inmobiliarias`. |
+| `id_inmobiliaria` | `VARCHAR` | SÍ | FK hacia `silver_inmobiliarias`; NULL si el aviso no informa inmobiliaria. |
 | `nombre_inmobiliaria` | `VARCHAR` | SÍ | Nombre de la agencia. |
-| `surrogate_aviso_anterior` | `VARCHAR` | NO | FK hacia el aviso dado de baja. |
-| `surrogate_aviso_nuevo` | `VARCHAR` | NO | FK hacia el aviso nuevo dado de alta. |
-| `id_aviso_anterior_origen` | `VARCHAR` | NO | ID de origen del aviso anterior. |
-| `id_aviso_nuevo_origen` | `VARCHAR` | NO | ID de origen del aviso nuevo. |
-| `fecha_baja_anterior` | `DATE` | NO | Fecha de baja registrada. |
-| `fecha_alta_nuevo` | `DATE` | NO | Fecha de alta registrada ($\ge \text{fecha\_baja\_anterior}$). |
-| `dias_transcurridos` | `BIGINT` | NO | $\in [0, 30]$ días. |
-| `precio_anterior_usd` | `DOUBLE` | SÍ | Precio normalizado en USD del aviso anterior. |
-| `precio_nuevo_usd` | `DOUBLE` | SÍ | Precio normalizado en USD del aviso nuevo. |
-| `diferencia_precio_usd` | `DOUBLE` | SÍ | $P_{\text{nuevo}} - P_{\text{anterior}}$. |
-| `pct_variacion_precio` | `DOUBLE` | SÍ | Variación porcentual de precio. |
-| `motivo_baja_declarado` | `VARCHAR` | SÍ | Motivo de baja del historial. |
-| `republicacion_sospechosa_flag` | `BOOLEAN` | NO | `TRUE` si $|\Delta_P| \le 1\%$ (mismo precio, aparentar novedad). |
-| `motivo_legitimo_flag` | `BOOLEAN` | NO | `TRUE` si $|\Delta_P| \ge 5\%$ (cambio comercial real). |
-| `evidencia_auditable` | `VARCHAR` | NO | Justificación narrativa para el área legal. |
+| `surrogate_aviso_id` | `VARCHAR` | NO | FK hacia `avisos_unificados`: el aviso que se dio de baja y volvió a subir. |
+| `id_aviso_origen` | `VARCHAR` | NO | Código del aviso en su fuente. |
+| `fuente_origen` | `VARCHAR` | NO | `'catalogo'`, `'feed'` o `'red_nea'`. |
+| `fecha_baja_anterior` | `DATE` | NO | Fecha de la baja registrada. |
+| `fecha_alta_nuevo` | `DATE` | NO | Fecha de la nueva alta (estrictamente posterior a la baja). |
+| `dias_transcurridos` | `BIGINT` | NO | $\ge 1$. Sin tope: la ventana es una columna, no un filtro. |
+| `dentro_ventana_30d` | `BOOLEAN` | NO | `TRUE` si `dias_transcurridos <= 30`. La ventana de 30 días es provisoria (ficha) y se puede reinterpretar. |
+| `motivo_baja_declarado` | `VARCHAR` | SÍ | Motivo registrado en el historial; no demuestra intención. |
+| `precio_previo_baja` | `DOUBLE` | SÍ | Último precio informado antes de la baja, en la moneda del historial. Hoy es NULL en todos los casos (los avisos ya estaban publicados antes de que empiece el registro). |
+| `precio_alta_nuevo` | `DOUBLE` | SÍ | Precio de la nueva alta. |
+| `moneda_historial` | `VARCHAR` | SÍ | Moneda del historial para `precio_alta_nuevo`. |
+| `pct_variacion_precio` | `DOUBLE` | SÍ | Solo se calcula si hay precio previo y ambas monedas coinciden. |
+| `tipo_evidencia` | `VARCHAR` | NO | Hoy siempre `'historial_mismo_codigo'`. |
+| `evidencia_auditable` | `VARCHAR` | NO | Descripción de los hechos registrados para revisión; no es una conclusión de infracción. |
 
 ---
 
@@ -245,9 +244,9 @@ erDiagram
 | `total_avisos_activos` | `BIGINT` | NO | $\ge 0$. |
 | `total_altas_mes` | `BIGINT` | NO | $\ge 0$. |
 | `total_bajas_mes` | `BIGINT` | NO | $\ge 0$. |
-| `republicaciones_sospechosas` | `BIGINT` | NO | $\ge 0$. |
-| `republicaciones_legitimas` | `BIGINT` | NO | $\ge 0$. |
-| `republico_mas_de_5_flag` | `BOOLEAN` | NO | **Garantía contractual:** `republicaciones_sospechosas > 5`. |
+| `republicaciones_mes` | `BIGINT` | NO | $\ge 0$. Avisos republicados cuya nueva alta cae en el mes (sin tope de días). |
+| `republicaciones_30d` | `BIGINT` | NO | $\ge 0$. Subconjunto de `republicaciones_mes` con `dentro_ventana_30d`. |
+| `republico_mas_de_5_flag` | `BOOLEAN` | NO | **Garantía contractual:** `republicaciones_mes > 5`. |
 | `total_alertas_contradiccion` | `BIGINT` | NO | $\ge 0$. |
 | `indice_calidad_catalogo` | `DOUBLE` | NO | $\in [0.0, 100.0]\%$. |
 | `nivel_riesgo_sancion` | `VARCHAR` | NO | Dominio: `'BAJO'`, `'MEDIO'`, `'ALTO'`. |
@@ -263,6 +262,6 @@ Al ejecutar el pipeline Gold, el validador contractual `src/gold/quality.py` deb
    $$\text{COUNT}(pares\_candidatos \text{ WHERE } zona\_decision = \text{'unificacion\_automatica'} \land es\_terreno\_lote\_flag = \text{TRUE}) = 0$$
 4. **Regla de Mismo Edificio / Distinto Depto:**
    $$\text{COUNT}(pares\_candidatos \text{ WHERE } zona\_decision = \text{'unificacion\_automatica'} \land mismo\_edificio\_distinto\_depto = \text{TRUE}) = 0$$
-5. **Ventana de Republicación:** $100\%$ de los registros de `eventos_republicacion` tienen $0 \le dias\_transcurridos \le 30$.
-6. **Consistencia de Pregunta 1:** $100\%$ de concordancia lógica entre `republico_mas_de_5_flag` y `republicaciones_sospechosas > 5`.
+5. **Orden temporal de Republicación:** $100\%$ de los registros de `eventos_republicacion` tienen `fecha_alta_nuevo` posterior a `fecha_baja_anterior` ($dias\_transcurridos \ge 1$) y `dentro_ventana_30d` coherente con los días.
+6. **Consistencia de Pregunta 1:** $100\%$ de concordancia lógica entre `republico_mas_de_5_flag` y `republicaciones_mes > 5`.
 

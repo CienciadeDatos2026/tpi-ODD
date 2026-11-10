@@ -28,7 +28,7 @@ flowchart TD
         direction TB
         G1["avisos_unificados.parquet<br/>(1 fila por aviso + vínculo agencia + campos canónicos)"]
         G2["pares_candidatos.parquet<br/>(Bloqueo fino anti-boundary effect + solapamiento temporal)"]
-        G3["eventos_republicacion.parquet<br/>(Secuencias baja -> alta en &le; 30 días + evidencia)"]
+        G3["eventos_republicacion.parquet<br/>(Baja -> alta del mismo aviso, desde el historial)"]
         G4["flags_contradiccion.parquet<br/>(Choques directos ficha vs. texto NLP/Regex)"]
         G5["resumen_inmobiliaria_mes.parquet<br/>(Agregación mensual que responde la Pregunta 1)"]
     end
@@ -43,7 +43,7 @@ flowchart TD
 
 ### Los Tres Retos Clave y sus Reglas Críticas:
 1. **Resolución de Entidades (Deduplicación):** Comparar avisos de las tres fuentes (Catálogo nacional, Feed y Red NEA) para identificar la misma unidad física. Para procesar 1.2M de avisos sin colapsar en una explosión cuadrática ($1.2M \times 1.2M \approx 1.4 \times 10^{12}$ pares), se implementa **Bloqueo Inteligente sin efecto de borde (Anti-Boundary Effect)** con **solapamiento temporal de vigencia**.
-2. **Detección de Secuencias de Republicación:** Identificar secuencias de baja y posterior alta de la **misma inmobiliaria** en $\le 30$ días, distinguiendo intentos de "resetear la antigüedad" (mismo precio) de motivos comerciales legítimos ($\Delta_P \ge 5\%$).
+2. **Detección de Secuencias de Republicación:** Reconstruir desde el historial de publicación las bajas seguidas de una nueva alta del **mismo aviso**, informando días transcurridos, motivo de baja declarado y una ventana provisoria de 30 días (`dentro_ventana_30d`). Ya no se infiere por similitud entre avisos distintos ni se clasifica por precio; ver el contrato (3.3).
 3. **Auditoría de Contradicciones Ficha vs. Texto:** Detectar inconsistencias directas entre atributos estructurados y texto libre (ambientes, dormitorios, superficies) y recuperar los precios mencionados en descripciones de avisos con `precio_faltante_flag = True`.
 
 ---
@@ -145,33 +145,9 @@ Todas las tablas Gold se alimentan exclusivamente de la capa Silver conformada:
 ---
 
 ### 3.3. Tabla 3: `eventos_republicacion.parquet`
-- **Grano:** 1 fila por secuencia de baja $\rightarrow$ alta de la **misma inmobiliaria** sobre la misma unidad o unidad muy similar.
-- **Criterio según consigna y ficha.md:**
-  - Misma inmobiliaria: $A.\text{id\_inmobiliaria} = B.\text{id\_inmobiliaria}$.
-  - Secuencia cronológica: $B.\text{fecha\_alta} \ge A.\text{fecha\_baja}$.
-  - Ventana sospechosa: $0 \le \Delta_{\text{días}} \le 30$ días.
-  - Mismo bloque físico y superficie con diferencia $\le 5\%$.
-
-| Campo | Tipo | Nullable | Descripción |
-| :--- | :--- | :---: | :--- |
-| `id_republicacion` | VARCHAR | NO | Clave SHA-256 de la secuencia (**PK**). |
-| `id_inmobiliaria` | VARCHAR | NO | Clave de la inmobiliaria (**FK**). |
-| `nombre_inmobiliaria` | VARCHAR | SÍ | Nombre comercial de la inmobiliaria. |
-| `surrogate_aviso_anterior` | VARCHAR | NO | Aviso previo dado de baja (**FK**). |
-| `surrogate_aviso_nuevo` | VARCHAR | NO | Aviso nuevo dado de alta (**FK**). |
-| `id_aviso_anterior_origen` | VARCHAR | NO | ID de origen del aviso anterior. |
-| `id_aviso_nuevo_origen` | VARCHAR | NO | ID de origen del aviso nuevo. |
-| `fecha_baja_anterior` | DATE | NO | Fecha de baja del aviso anterior. |
-| `fecha_alta_nuevo` | DATE | NO | Fecha de alta del aviso nuevo. |
-| `dias_transcurridos` | BIGINT | NO | Días entre baja y alta ($\le 30$). |
-| `precio_anterior_usd` | DOUBLE | SÍ | Precio en USD del aviso anterior. |
-| `precio_nuevo_usd` | DOUBLE | SÍ | Precio en USD del aviso nuevo. |
-| `diferencia_precio_usd` | DOUBLE | SÍ | $P_{\text{nuevo}} - P_{\text{anterior}}$. |
-| `pct_variacion_precio` | DOUBLE | SÍ | Variación porcentual del precio. |
-| `motivo_baja_declarado` | VARCHAR | SÍ | Motivo de baja registrado en el historial (si existe). |
-| `republicacion_sospechosa_flag` | BOOLEAN | NO | True si el precio y las características son idénticos ($|\Delta_P| \le 1\%$), indicando intento de aparentar novedad. |
-| `motivo_legitimo_flag` | BOOLEAN | NO | True si hubo una baja/suba de precio real ($\ge 5\%$) o cambio justificado. |
-| `evidencia_auditable` | VARCHAR | NO | Resumen en lenguaje natural de la evidencia (para el área legal). |
+- **Grano:** 1 fila por cada baja seguida de una nueva alta del **mismo aviso** (mismo código), reconstruida desde `silver_historial_eventos`.
+- **Cambio respecto del plan original:** el primer prototipo cruzaba avisos distintos de la misma inmobiliaria por bloque, superficie y ambientes, y generó 1.022.181 eventos casi todos falsos. Ahora solo se cuenta lo que el historial registra como baja y alta del mismo aviso (5.453 casos en los datos). La ventana de 30 días de la ficha es la columna `dentro_ventana_30d`, no un filtro, y se descartaron los flags de sospecha y de motivo legítimo por precio porque el historial no trae el precio previo a la baja.
+- **Esquema y reglas vigentes:** ver [`contrato_datos_gold.md`](contrato_datos_gold.md), sección 3.3.
 
 ---
 
@@ -216,9 +192,9 @@ Todas las tablas Gold se alimentan exclusivamente de la capa Silver conformada:
 | `total_avisos_activos` | BIGINT | NO | Avisos activos publicados por la agencia en el mes. |
 | `total_altas_mes` | BIGINT | NO | Cantidad de avisos dados de alta en el mes. |
 | `total_bajas_mes` | BIGINT | NO | Cantidad de avisos dados de baja en el mes. |
-| `republicaciones_sospechosas` | BIGINT | NO | Republicaciones detectadas con mismo precio y $\le 30$ días. |
-| `republicaciones_legitimas` | BIGINT | NO | Republicaciones con variación de precio real. |
-| `republico_mas_de_5_flag` | BOOLEAN | NO | **Respuesta a Pregunta 1:** True si `republicaciones_sospechosas > 5`. |
+| `republicaciones_mes` | BIGINT | NO | Avisos republicados cuya nueva alta cae en el mes (sin tope de días). |
+| `republicaciones_30d` | BIGINT | NO | Subconjunto de `republicaciones_mes` dentro de la ventana provisoria de 30 días. |
+| `republico_mas_de_5_flag` | BOOLEAN | NO | **Respuesta a Pregunta 1:** True si `republicaciones_mes > 5`. |
 | `total_alertas_contradiccion` | BIGINT | NO | Total de contradicciones ficha-texto detectadas en el mes. |
 | `indice_calidad_catalogo` | DOUBLE | NO | Porcentaje de publicaciones limpias sin alertas ni republicaciones $[0.0 - 100.0]\%$. |
 | `nivel_riesgo_sancion` | VARCHAR | NO | Clasificación para legales: `'BAJO'`, `'MEDIO'`, `'ALTO'`. |
@@ -261,7 +237,7 @@ src/gold/
 ├── __init__.py
 ├── contracts.py              # Esquemas de datos tipificados y reglas de validación
 ├── blocking.py               # Bloqueo fino espacial sin boundary effect y pares candidatos
-├── republications.py         # Detector de secuencias de baja-alta (<= 30 días)
+├── republications.py         # Baja -> alta del mismo aviso, desde silver_historial_eventos
 ├── contradictions.py         # Extractor Regex/NLP de contradicciones ficha vs. texto
 ├── aggregator.py             # Agregación mensual por inmobiliaria (Pregunta 1)
 ├── quality.py                # Reporte automático de calidad gold_quality_report.json
@@ -277,8 +253,8 @@ Al finalizar la construcción, `quality.py` generará `data/3-gold/gold_quality_
 - $\text{Integridad Referencial}: \text{FKs hacia } silver\_avisos \text{ e } silver\_inmobiliarias = 100\%$.
 - $\text{No Explosión Cuadrática}: \text{Total pares candidatos acotado a pares viables}$.
 - $\text{Lotes y Terrenos}: \text{Count}(\text{zona\_decision} = \text{'unificacion\_automatica'} \land \text{tipo\_propiedad} = \text{'terreno'}) = 0$.
-- $\text{Consistencia de Fechas}: \text{dias\_transcurridos} \in [0, 30]$ en republicaciones.
-- $\text{Exactitud de Pregunta 1}: \text{republico\_mas\_de\_5\_flag} \iff \text{republicaciones\_sospechosas} > 5$.
+- $\text{Consistencia de Fechas}: \text{dias\_transcurridos} \ge 1$ y ventana de 30 días coherente en republicaciones.
+- $\text{Exactitud de Pregunta 1}: \text{republico\_mas\_de\_5\_flag} \iff \text{republicaciones\_mes} > 5$.
 
 ---
 

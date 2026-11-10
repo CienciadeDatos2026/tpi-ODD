@@ -84,7 +84,8 @@ SILVER_HISTORIAL_EVENTOS_SCHEMA: Dict[str, str] = {
     "precio_anterior": "DOUBLE",
     "precio_nuevo": "DOUBLE",
     "moneda": "VARCHAR",
-    "motivo_baja": "VARCHAR"
+    "motivo_baja": "VARCHAR",
+    "precio_conflicto_flag": "BOOLEAN"
 }
 
 # Esquema formal para silver_captaciones

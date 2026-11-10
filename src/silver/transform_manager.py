@@ -20,6 +20,7 @@ from src.silver.normalizers.numeric import parse_price_and_currency, parse_surfa
 from src.silver.normalizers.text import sanitize_text
 from src.silver.normalizers.currency import ensure_exchange_rate_bronze
 from src.silver.quality import generate_quality_report
+from src.silver.historial import build_silver_historial
 
 
 def _hash_agency(contacto: str) -> str:
@@ -450,64 +451,10 @@ def transform_silver() -> Dict[str, Any]:
 
     # 4. Historial de Eventos (2.19M filas)
     print("-> 6. Normalizando historial de eventos con DuckDB (2.19M filas)...")
-    hist_bronze_pq = (bronze_dir / "bronze_historial_publicacion.parquet").as_posix()
-    hist_pq = (silver_dir / "silver_historial_eventos.parquet").as_posix()
-
-    con.execute(f"""
-        COPY (
-            WITH raw_h AS (
-                SELECT 
-                    id_evento::VARCHAR as id_evento,
-                    trim(id_aviso)::VARCHAR as id_aviso,
-                    lower(trim(tipo_evento)) as tipo_evento,
-                    precio_anterior as p_ant_raw,
-                    precio_nuevo as p_nue_raw,
-                    upper(trim(moneda)) as moneda,
-                    trim(motivo_baja) as motivo_baja,
-                    replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(
-                        lower(fecha),
-                        '-ene-', '-01-'),
-                        '-feb-', '-02-'),
-                        '-mar-', '-03-'),
-                        '-abr-', '-04-'),
-                        '-may-', '-05-'),
-                        '-jun-', '-06-'),
-                        '-jul-', '-07-'),
-                        '-ago-', '-08-'),
-                        '-sep-', '-09-'),
-                        '-set-', '-09-'),
-                        '-oct-', '-10-'),
-                        '-nov-', '-11-'),
-                        '-dic-', '-12-'
-                    ) as f_trans
-                FROM read_parquet('{hist_bronze_pq}')
-            )
-            SELECT 
-                id_evento,
-                sha256(
-                    CASE 
-                        WHEN id_aviso LIKE 'FD-%' THEN 'feed:'
-                        WHEN id_aviso LIKE 'NEA-%' THEN 'red_nea:'
-                        ELSE 'catalogo:'
-                    END || id_aviso
-                ) as surrogate_aviso_id,
-                id_aviso as id_aviso_origen,
-                COALESCE(
-                    TRY_CAST(f_trans AS DATE),
-                    TRY_STRPTIME(f_trans, '%d/%m/%Y'),
-                    TRY_STRPTIME(f_trans, '%d-%m-%Y'),
-                    TRY_STRPTIME(f_trans, '%Y-%m-%d')
-                ) as fecha_evento,
-                tipo_evento,
-                COALESCE(TRY_CAST(p_ant_raw AS DOUBLE), TRY_CAST(replace(replace(p_ant_raw, '.', ''), ',', '.') AS DOUBLE)) as precio_anterior,
-                COALESCE(TRY_CAST(p_nue_raw AS DOUBLE), TRY_CAST(replace(replace(p_nue_raw, '.', ''), ',', '.') AS DOUBLE)) as precio_nuevo,
-                moneda,
-                motivo_baja
-            FROM raw_h
-        ) TO '{hist_pq}' (FORMAT PARQUET, COMPRESSION ZSTD, COMPRESSION_LEVEL 1);
-    """)
-    n_hist = con.execute(f"SELECT COUNT(*) FROM read_parquet('{hist_pq}')").fetchone()[0]
-    print(f"-> silver_historial_eventos persistido ({n_hist:,} eventos)")
+    hist = build_silver_historial(con, bronze_dir, silver_dir)
+    print(f"-> silver_historial_eventos persistido ({hist['eventos_silver']:,} eventos; "
+          f"{hist['duplicados_descartados']:,} duplicados descartados, "
+          f"{hist['duplicados_con_precio_conflictivo']:,} con precio conflictivo)")
 
     # 5. Captaciones CRM (~476k filas)
     print("-> 7. Normalizando captaciones CRM con DuckDB (~476k filas)...")

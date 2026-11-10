@@ -1,7 +1,7 @@
 """Módulo de agregación mensual y KPIs por inmobiliaria (Pregunta 1 de gerencia).
 
 Construye resumen_inmobiliaria_mes.parquet consolidando avisos activos, altas,
-bajas, republicaciones sospechosas y legítimas, alertas de contradicción y el
+bajas, republicaciones (totales y dentro de 30 días), alertas de contradicción y el
 flag explicito republico_mas_de_5_flag para respuesta a la gerencia y consultas Text-to-SQL.
 """
 
@@ -50,13 +50,13 @@ def build_resumen_inmobiliaria_mes(con: duckdb.DuckDBPyConnection, silver_dir: P
             GROUP BY a.id_inmobiliaria, m.anio_mes
         ),
 
-        -- 2. Republicaciones agregadas por mes de alta del nuevo aviso
+        -- 2. Republicaciones (baja -> alta del mismo aviso) por mes de la nueva alta
         repub_mes AS (
             SELECT 
                 id_inmobiliaria,
                 strftime(fecha_alta_nuevo, '%Y-%m') AS anio_mes,
-                COUNT(DISTINCT CASE WHEN republicacion_sospechosa_flag THEN surrogate_aviso_nuevo END) AS rep_sospechosas,
-                COUNT(DISTINCT CASE WHEN motivo_legitimo_flag THEN surrogate_aviso_nuevo END) AS rep_legitimas
+                COUNT(DISTINCT surrogate_aviso_id) AS rep_mes,
+                COUNT(DISTINCT CASE WHEN dentro_ventana_30d THEN surrogate_aviso_id END) AS rep_30d
             FROM read_parquet('{repub_pq}')
             WHERE id_inmobiliaria IS NOT NULL
             GROUP BY id_inmobiliaria, strftime(fecha_alta_nuevo, '%Y-%m')
@@ -86,8 +86,8 @@ def build_resumen_inmobiliaria_mes(con: duckdb.DuckDBPyConnection, silver_dir: P
                 COALESCE(s.activos, 0) AS total_avisos_activos,
                 m.total_altas_mes,
                 m.total_bajas_mes,
-                COALESCE(r.rep_sospechosas, 0) AS republicaciones_sospechosas,
-                COALESCE(r.rep_legitimas, 0) AS republicaciones_legitimas,
+                COALESCE(r.rep_mes, 0) AS republicaciones_mes,
+                COALESCE(r.rep_30d, 0) AS republicaciones_30d,
                 COALESCE(c.total_contradicciones, 0) AS total_alertas_contradiccion
             FROM meses_actividad m
             LEFT JOIN read_parquet('{inm_pq}') i ON m.id_inmobiliaria = i.id_inmobiliaria
@@ -104,20 +104,20 @@ def build_resumen_inmobiliaria_mes(con: duckdb.DuckDBPyConnection, silver_dir: P
             total_avisos_activos,
             total_altas_mes,
             total_bajas_mes,
-            republicaciones_sospechosas,
-            republicaciones_legitimas,
-            -- RESPUESTA A LA PREGUNTA 1 DE GERENCIA:
-            (republicaciones_sospechosas > 5) AS republico_mas_de_5_flag,
+            republicaciones_mes,
+            republicaciones_30d,
+            -- RESPUESTA A LA PREGUNTA 1 DE GERENCIA (avisos republicados en el mes, sin tope de días):
+            (republicaciones_mes > 5) AS republico_mas_de_5_flag,
             total_alertas_contradiccion,
             -- Índice de calidad del catálogo [0.0 - 100.0]%
             ROUND(GREATEST(0.0, 100.0 - (
-                (republicaciones_sospechosas * 4.0 + total_alertas_contradiccion * 2.0) / 
+                (republicaciones_mes * 4.0 + total_alertas_contradiccion * 2.0) / 
                 GREATEST(total_altas_mes, 1) * 100.0
             )), 2) AS indice_calidad_catalogo,
             -- Nivel de riesgo para el área legal
             CASE 
-                WHEN republicaciones_sospechosas > 5 THEN 'ALTO'
-                WHEN republicaciones_sospechosas >= 2 OR total_alertas_contradiccion >= 5 THEN 'MEDIO'
+                WHEN republicaciones_mes > 5 THEN 'ALTO'
+                WHEN republicaciones_mes >= 2 OR total_alertas_contradiccion >= 5 THEN 'MEDIO'
                 ELSE 'BAJO'
             END AS nivel_riesgo_sancion
         FROM consolidado;

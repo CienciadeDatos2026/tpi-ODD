@@ -49,12 +49,16 @@ def generate_gold_quality_report(gold_dir: Path, report_path: Path) -> Dict[str,
         WHERE mismo_edificio_distinto_depto = TRUE AND zona_decision = 'unificacion_automatica'
     """).fetchone()[0]
 
-    # 5. Ventana de republicaciones
+    # 5. Republicaciones: orden temporal válido y coherencia de la ventana provisoria de 30 días
     repub_window = con.execute(f"""
-        SELECT 
+        SELECT
             COALESCE(MIN(dias_transcurridos), 0),
             COALESCE(MAX(dias_transcurridos), 0),
-            SUM(CASE WHEN dias_transcurridos NOT BETWEEN 0 AND 30 THEN 1 ELSE 0 END)
+            COALESCE(SUM(CASE WHEN dias_transcurridos < 1 OR fecha_alta_nuevo <= fecha_baja_anterior THEN 1 ELSE 0 END), 0),
+            COALESCE(SUM(CASE WHEN dentro_ventana_30d != (dias_transcurridos <= 30) THEN 1 ELSE 0 END), 0),
+            COALESCE(SUM(dentro_ventana_30d::INT), 0),
+            COUNT(*),
+            COALESCE(SUM((id_inmobiliaria IS NULL)::INT), 0)
         FROM read_parquet('{repub_pq}')
     """).fetchone()
 
@@ -62,7 +66,7 @@ def generate_gold_quality_report(gold_dir: Path, report_path: Path) -> Dict[str,
     q1_inconsistencias = con.execute(f"""
         SELECT COUNT(*) 
         FROM read_parquet('{resumen_pq}') 
-        WHERE republico_mas_de_5_flag != (republicaciones_sospechosas > 5)
+        WHERE republico_mas_de_5_flag != (republicaciones_mes > 5)
     """).fetchone()[0]
 
     # Inmobiliarias que republicaron > 5 veces
@@ -104,8 +108,7 @@ def generate_gold_quality_report(gold_dir: Path, report_path: Path) -> Dict[str,
         ('avisos_unificados', 'id_inmobiliaria', agencies, 'id_inmobiliaria'),
         ('pares_candidatos', 'surrogate_aviso_a', unif_pq, 'surrogate_aviso_id'),
         ('pares_candidatos', 'surrogate_aviso_b', unif_pq, 'surrogate_aviso_id'),
-        ('eventos_republicacion', 'surrogate_aviso_anterior', unif_pq, 'surrogate_aviso_id'),
-        ('eventos_republicacion', 'surrogate_aviso_nuevo', unif_pq, 'surrogate_aviso_id'),
+        ('eventos_republicacion', 'surrogate_aviso_id', unif_pq, 'surrogate_aviso_id'),
         ('eventos_republicacion', 'id_inmobiliaria', agencies, 'id_inmobiliaria'),
         ('flags_contradiccion', 'surrogate_aviso_id', unif_pq, 'surrogate_aviso_id'),
         ('resumen_inmobiliaria_mes', 'id_inmobiliaria', agencies, 'id_inmobiliaria'),
@@ -135,13 +138,15 @@ def generate_gold_quality_report(gold_dir: Path, report_path: Path) -> Dict[str,
             "fks_huerfanas_por_relacion": foreign_keys,
             "lotes_en_unificacion_automatica": lotes_auto,
             "mismo_edificio_en_unificacion_automatica": edif_auto,
-            "republicaciones_fuera_de_ventana_30d": repub_window[2],
+            "republicaciones_con_orden_temporal_invalido": repub_window[2],
+            "republicaciones_flag_ventana_inconsistente": repub_window[3],
             "inconsistencias_logicas_pregunta_1": q1_inconsistencias,
             "cumple_contrato": (
                 sum(null_pks) == 0 and sum(duplicates.values()) == 0 and sum(foreign_keys.values()) == 0 and
                 lotes_auto == 0 and 
                 edif_auto == 0 and 
                 repub_window[2] == 0 and 
+                repub_window[3] == 0 and 
                 q1_inconsistencias == 0
             )
         },
@@ -151,7 +156,10 @@ def generate_gold_quality_report(gold_dir: Path, report_path: Path) -> Dict[str,
         "estadisticas_republicaciones": {
             "dias_min": repub_window[0],
             "dias_max": repub_window[1],
-            "inmobiliarias_que_republicaron_mas_de_5": inm_mas_5
+            "total_eventos": repub_window[5],
+            "dentro_ventana_30d": repub_window[4],
+            "sin_inmobiliaria_informada": repub_window[6],
+            "inmobiliarias_con_mas_de_5_en_algun_mes": inm_mas_5
         },
         "estadisticas_contradicciones": {
             "desglose_por_tipo": {r[0]: r[1] for r in tipos_contra}

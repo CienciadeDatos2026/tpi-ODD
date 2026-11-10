@@ -3,7 +3,7 @@
 Ejecuta secuencialmente la construcción de:
 1. avisos_unificados.parquet
 2. pares_candidatos.parquet (bloqueo anti-boundary effect y reglas de negocio)
-3. eventos_republicacion.parquet (secuencias temporales <= 30 días)
+3. eventos_republicacion.parquet (baja -> alta del mismo aviso, desde el historial)
 4. flags_contradiccion.parquet (auditoría Regex/NLP ficha vs. texto)
 5. resumen_inmobiliaria_mes.parquet (agregación que responde la Pregunta 1)
 6. gold_quality_report.json (validación contractual automática)
@@ -47,9 +47,9 @@ def build_gold() -> Dict[str, Any]:
     print(f"   [OK] pares_candidatos persistido ({n_pares:,} pares en {time.time() - t0:.2f} s)")
 
     # 3. Eventos de Republicación
-    print("-> 3/5. Construyendo eventos_republicacion.parquet (Ventana <= 30 días)...")
+    print("-> 3/5. Construyendo eventos_republicacion.parquet (desde el historial de publicación)...")
     t0 = time.time()
-    n_repub = build_eventos_republicacion(con, gold_dir)
+    n_repub = build_eventos_republicacion(con, silver_dir, gold_dir)
     print(f"   [OK] eventos_republicacion persistido ({n_repub:,} secuencias en {time.time() - t0:.2f} s)")
 
     # 4. Flags de Contradicción

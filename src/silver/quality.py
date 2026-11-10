@@ -97,6 +97,21 @@ def generate_quality_report(
         null_ids == 0 and total_avisos == distinct_ids and orphan_agencies == 0
         and guarantees['balance_bronze_silver_cuarentena']
     )
+    hist_pq = (silver_dir / 'silver_historial_eventos.parquet').as_posix()
+    historial_stats = {}
+    if Path(hist_pq).exists():
+        h_total, h_sin_aviso, h_conflicto = con.execute(f"""
+            SELECT count(*),
+                   count(*) FILTER (WHERE a.surrogate_aviso_id IS NULL),
+                   count(*) FILTER (WHERE h.precio_conflicto_flag)
+            FROM read_parquet('{hist_pq}') h
+            LEFT JOIN read_parquet('{avisos_pq}') a USING (surrogate_aviso_id)
+        """).fetchone()
+        historial_stats = {
+            'eventos': h_total,
+            'eventos_sin_aviso_conformado': h_sin_aviso,
+            'altas_o_bajas_duplicadas_con_precio_conflictivo': h_conflicto,
+        }
     table_counts = {p.stem: con.execute(f"SELECT count(*) FROM read_parquet('{p.as_posix()}')").fetchone()[0]
                     for p in sorted(silver_dir.glob('silver_*.parquet'))}
     con.close()
@@ -108,6 +123,7 @@ def generate_quality_report(
         "total_registros_cuarentena": total_quarantine,
         "desglose_cuarentena": quarantine_breakdown,
         "conteos_tablas": table_counts,
+        "historial_eventos": historial_stats,
         "garantias_calidad": guarantees,
         "completitud_id": 1 - null_ids / total_avisos if total_avisos else 0,
         "tasa_coordenadas_validas": 1 - (flags_summary[0] or 0) / total_avisos if total_avisos else 0,

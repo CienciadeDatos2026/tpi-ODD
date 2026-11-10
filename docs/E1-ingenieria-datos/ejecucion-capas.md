@@ -19,7 +19,7 @@ La cotización externa agrega `bronze_tipo_cambio.parquet` y su manifiesto a Bro
 | `silver_avisos` | 1,186,296 |
 | `silver_avisos_quarantine` | 18,949 |
 | `silver_captaciones` | 476,175 |
-| `silver_historial_eventos` | 2,190,475 |
+| `silver_historial_eventos` | 2,170,172 |
 | `silver_inmobiliarias` | 2,516 |
 | `silver_reclamos` | 5,285 |
 
@@ -37,11 +37,11 @@ Se verificó: 1.205.245 filas de avisos Bronze = 1.186.296 aceptadas + 18.949 en
 |---|---:|
 | `avisos_unificados` | 1,186,296 |
 | `pares_candidatos` | 6,721,148 |
-| `eventos_republicacion` | 1,022,181 |
+| `eventos_republicacion` | 5,453 |
 | `flags_contradiccion` | 16,599 |
 | `resumen_inmobiliaria_mes` | 31,805 |
 
-Se comprobaron claves primarias no nulas y únicas en las cinco tablas, las ocho relaciones de claves foráneas programadas, ventana de 0–30 días y consistencia del indicador mensual. Todas las sugerencias de pares requieren revisión humana. La validación técnica no mide precisión, recall ni infracciones.
+Se comprobaron claves primarias no nulas y únicas en las cinco tablas, las ocho relaciones de claves foráneas programadas, orden temporal de las republicaciones y consistencia del indicador mensual. Todas las sugerencias de pares requieren revisión humana. La validación técnica no mide precisión, recall ni infracciones.
 
 ## Cambios necesarios para esta ejecución
 
@@ -53,13 +53,14 @@ Se comprobaron claves primarias no nulas y únicas en las cinco tablas, las ocho
 - Se incorporó `silver_reclamos`: texto original, categorías, fechas, tiempo hasta resolución y procedencia. No alimenta el detector al alta.
 - Se eliminaron tasas cambiarias ficticias. Se utiliza la caché real de ArgentinaDatos para dólar oficial de venta (no MEP), con hashes y manifiesto; si no hay una tasa verificable, el proceso falla explícitamente.
 - No se imputan ambientes NEA sumando uno a los dormitorios. El estado activo se calcula al corte del 31 de julio de 2026.
+- **Corrección de republicaciones (10 de noviembre de 2026).** Las republicaciones se reconstruyen desde el historial (baja seguida de alta del mismo aviso) y ya no por similitud entre avisos distintos: pasaron de 1.022.181 eventos a 5.453, todos del feed. En Silver, los eventos de avisos `FI-` ahora se enlazan con su aviso (antes 265.476 quedaban huérfanos) y se descartan 20.303 altas/bajas duplicadas el mismo día (4.109 con precios en distinta escala, marcadas con `precio_conflicto_flag`). Quedan 44.868 eventos sin aviso conformado (códigos `UNI-` y avisos fuera de alcance).
 - Se corrigieron las bajas por mes de baja, el stock activo mensual y el conteo de avisos nuevos distintos con alertas de republicación.
 - Se corrigieron rutas de notebooks, métricas Silver inexistentes y consultas que confundían pares con avisos activos. Se quitó la política de sanciones sin respaldo del notebook Gold.
 
 ## Límites de negocio todavía pendientes
 
 - Los bloques espaciales y `id_grupo_propiedad` son heurísticos. Pueden omitir cruces entre fuentes con distintas jerarquías geográficas o agrupar unidades distintas. Falta evaluar candidatos y cobertura con una muestra etiquetada.
-- Las republicaciones actuales se proponen por similitud y fechas de avisos; falta contrastarlas con las secuencias y motivos reales del historial. Los conteos no son infracciones confirmadas y las reglas de precio no validan legitimidad legal.
+- Las 5.453 republicaciones son un hecho registrado en el historial, no una infracción. Solo cubren avisos del feed; el historial no trae el precio previo a la baja, así que no se puede evaluar cambio de precio ni legitimidad por ese camino. Falta detectar la misma propiedad republicada con otro código, que depende de corregir los pares candidatos. Esos avisos conservan `es_activo = FALSE` y `fecha_dudosa_flag` en Silver aunque hayan vuelto a publicarse.
 - Las alertas textuales actuales son reglas principalmente sobre el título y controles estructurados. Falta comparar descripción y superficies extraídas del texto en E3.
 - Falta conservar y normalizar la periodicidad del alquiler en el modelo conformado antes de usar diferencias de precio como evidencia fuerte. Las categorías geográficas también requieren armonización adicional.
 - El país ausente, coordenadas inválidas, nulos de características y categorías poco precisas siguen requiriendo tratamiento explícito. Que una fecha de baja sea posterior al corte no implica que ya hubiese ocurrido al momento del análisis.
