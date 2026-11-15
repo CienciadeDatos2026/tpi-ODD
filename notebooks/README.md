@@ -10,6 +10,7 @@ notebooks/
 │   ├── silver/02_normalizacion_silver.ipynb
 │   └── gold/03_modelado_gold.ipynb
 ├── E2-features-modelos/
+│   └── 04_features_modelos.ipynb
 ├── E3-nlp/
 ├── E4-text-to-sql-rag/
 └── E5-agentes/
