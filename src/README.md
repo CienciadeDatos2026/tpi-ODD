@@ -4,6 +4,7 @@
 - `bronze/`: orquestación de ingesta y manifiesto.
 - `silver/`: normalización, cuarentena, tablas conformadas y reporte técnico.
 - `gold/`: candidatos, secuencias, alertas, agregaciones y validación de claves.
+- `ml/`: entrega 2 (muestra y planillas de etiquetado, variables, modelos, bitácora de experimentos).
 - `utils/paths.py`: rutas relativas a la raíz del proyecto.
 - `utils/database.py`: conexiones DuckDB limitadas en memoria e hilos, con temporales locales.
 - `utils/hashing.py`: hashes de archivos y registros completos.

@@ -1,0 +1,61 @@
+# Entrega 2 · Variables y modelos
+
+**Pregunta que resuelve el modelo:** dado un par de avisos candidatos, ¿son la misma unidad física? Es el problema principal de la ficha (duplicados); republicaciones y contradicciones dependen de él.
+
+## Estado
+
+| Pieza | Estado |
+|---|---|
+| Muestra de 400 pares y planillas de etiquetado | Lista (`etiquetas/`) |
+| Etiquetado a mano por el equipo | **Pendiente (es lo que falta para tener resultados)** |
+| Variables, línea base, 11 experimentos, dos familias de modelos, análisis de errores | Código listo y probado con etiquetas inventadas; sin resultados reales todavía |
+| Bitácora con resultados reales y explicación del resultado negativo | Pendiente de etiquetas |
+
+## Cómo se conecta con la consigna
+
+| La consigna pide | Dónde está |
+|---|---|
+| Variables tabulares y agregadas, recetas de Galli | `src/ml/features.py` (variables) y `src/ml/modelado.py` (imputación, indicadores de faltantes, logaritmo, recorte de extremos, codificación con Feature-engine) |
+| Línea base medida antes de mejorar | Experimento E00: regla "puntaje >= umbral" |
+| Bitácora de experimentos, con al menos un resultado negativo explicado | `docs/E2-features-modelos/bitacora_experimentos.csv` (la crea el notebook); la columna `explicacion` se completa a mano |
+| Dos familias de modelos | Regresión logística y boosting de árboles (`HistGradientBoostingClassifier`) |
+| Análisis de errores | Sección 7 del notebook |
+
+## Orden de trabajo
+
+1. Etiquetar (`etiquetas/README.md`) y consolidar: `python scripts/e2_consolidar_etiquetas.py`.
+2. Abrir `notebooks/E2-features-modelos/04_features_modelos.ipynb` con el kernel `.venv` y ejecutar todo (tarda un par de minutos).
+3. Completar a mano las celdas marcadas _completar_: resultado negativo, patrones de error, conclusiones y uso de IA.
+4. Actualizar la ficha con lo aprendido y marcar la versión `E2`.
+
+## Decisiones de método
+
+- **Sin el puntaje como variable.** `score_similitud_global` es una fórmula fija de las mismas columnas; es la línea base. Si entrara al modelo, este sería una copia de la regla.
+- **Sin texto libre.** Las variables de descripción son la entrega 3, para medir cuánto aporta el texto. Solo queda `similitud_titulo_jaccard`, que ya venía de Gold.
+- **Agregados "a la fecha".** Volumen de la inmobiliaria, republicaciones previas, densidad de la zona y cantidad de candidatos se calculan hasta la fecha del alta más reciente del par: nunca usan información posterior.
+- **Validación por grupos.** Los avisos del mismo grupo de propiedad quedan del mismo lado en la validación cruzada.
+- **Métrica principal: precisión.** Unificar avisos distintos es el error caro. Se informa también el recall que se logra al exigir 90 % y 95 % de precisión.
+- **Pesos de muestreo solo al medir.** El modelo se entrena sin pesos; las métricas `_pond` representan la población de 3,9 millones de pares.
+- **Regla de ruido.** Una diferencia de AP menor a 0,02 se considera "sin cambio apreciable".
+
+## Hallazgos sobre los datos (útiles para la memoria)
+
+- Todos los pares de `pares_candidatos` tienen puntaje entre 0,70 y 1,00: no hay pares claramente distintos. Los 166.577 pares con puntaje 1,00 tienen título casi idéntico, mismo precio y distancia 0 (más del 99,9 % en los tres casos) y solo el 2 % son de la misma inmobiliaria; pueden ser duplicados reales o unidades iguales de un mismo proyecto, y eso solo lo decide el etiquetado a mano.
+- En los pares de menor puntaje es común que falten superficie y ambientes; el 31 % de los pares no tiene distancia y el 46 % no tiene diferencia de superficie.
+- `direccion_limpia` está vacía en catálogo y feed; solo la red NEA la trae. Por eso la dirección no ayuda a distinguir unidades del mismo edificio.
+- `mismo_edificio_distinto_depto` vale siempre `FALSO` en Gold: la regla de mismo edificio de la entrega 1 todavía no detecta ningún caso. Los "pares trampa" de la ficha se cubren en el etiquetado a mano con la opción `distinta_mismo_edificio`.
+- No hay pares entre la red NEA y las otras fuentes: la red NEA solo se compara consigo misma.
+
+## Límites
+
+- El recall se mide sobre candidatos que propuso el bloqueo de la entrega 1, no sobre todos los duplicados del catálogo.
+- Con 400 pares las métricas son inestables; el mejor modelo se elige con los mismos datos con que se mide.
+- La muestra depende de la versión de Gold del 15/11/2026 (12:02 UTC). Si se regenera Gold hay que comprobar que los `id_par` sigan existiendo; `construir_features` avisa si faltan.
+- No se probó nada sobre los 3,9 millones de pares: la entrega no incluye puntuar todo el catálogo.
+- Las copias fabricadas y los pares trampa automáticos de la ficha **no se implementaron** en esta entrega; la evidencia es solo el etiquetado a mano.
+
+## Uso de IA (borrador para la ficha; completar lo que verificaron)
+
+- **En qué se usó:** un asistente de IA (Claude) exploró los datos de Gold, diseñó la muestra de etiquetado y escribió el código de `src/ml/`, los scripts `e2_*`, las pruebas y el notebook.
+- **Qué se probó:** el código tiene pruebas automáticas (`python -m unittest tests.test_e2_etiquetado tests.test_e2_modelado`) y el notebook se ejecutó de punta a punta con etiquetas inventadas, solo para comprobar que corre. Esas cifras no son resultados.
+- **Qué debe verificar el equipo por su cuenta:** _completar_ (por ejemplo: revisar una muestra de las planillas, el criterio de etiquetado, los resultados y las explicaciones).
