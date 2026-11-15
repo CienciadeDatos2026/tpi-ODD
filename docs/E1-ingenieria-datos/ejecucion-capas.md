@@ -36,10 +36,12 @@ Se verificó: 1.205.245 filas de avisos Bronze = 1.186.296 aceptadas + 18.949 en
 | Tabla | Filas |
 |---|---:|
 | `avisos_unificados` | 1,186,296 |
-| `pares_candidatos` | 6,721,148 |
+| `pares_candidatos` | 3,940,820 (antes del cambio de score: 6,721,148) |
 | `eventos_republicacion` | 5,453 |
 | `flags_contradiccion` | 16,599 |
 | `resumen_inmobiliaria_mes` | 31,805 |
+
+**Nota sobre `pares_candidatos` (score v1.2.0).** El score anterior trataba los datos faltantes como coincidencia (superficie sin dato contaba como diferencia 0). Ahora se promedia solo sobre los campos comparables y se exige `peso_evidencia >= 0.50`. Con la corrida completa el conjunto pasó de 6.721.148 a 3.940.820 pares (-41 %). En una muestra de 1 de cada 25 bloques espaciales la reducción fue de -31 % y el 98 % de los pares descartados tenía la superficie sin dato.
 
 Se comprobaron claves primarias no nulas y únicas en las cinco tablas, las ocho relaciones de claves foráneas programadas, orden temporal de las republicaciones y consistencia del indicador mensual. Todas las sugerencias de pares requieren revisión humana. La validación técnica no mide precisión, recall ni infracciones.
 

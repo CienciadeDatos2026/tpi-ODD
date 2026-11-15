@@ -8,7 +8,7 @@ El [análisis de fuentes](E1-ingenieria-datos/analisis-fuentes.md) y la [ejecuci
 - **Equipo:** ODD · O'Reilly-Driven Decision (Equipo 9)
 - **Situación:** 9 · Avisos a unificar o corregir
 - **Área:** Calidad del Catálogo (Properati)
-- **Versión del Contrato:** 1.1.0 (Entrega 1, corrección de republicaciones)
+- **Versión del Contrato:** 1.2.0 (Entrega 1, corrección de republicaciones y del score de pares)
 - **Estado:** Contrato técnico E1 ejecutado / validación de negocio pendiente
 - **Formato de Almacenamiento:** Apache Parquet (Compresión ZSTD) en `data/3-gold/`
 
@@ -64,6 +64,8 @@ erDiagram
         double ratio_dif_precio
         double ratio_dif_superficie
         double score_similitud_global
+        double peso_evidencia
+        int n_campos_comparables
         boolean mismo_edificio_distinto_depto
         boolean es_terreno_lote_flag
         string zona_decision
@@ -153,7 +155,7 @@ erDiagram
 
 ### 3.2. Tabla: `pares_candidatos`
 - **Archivo:** `data/3-gold/pares_candidatos.parquet`
-- **Grano:** 1 fila por par de avisos candidatos ($Aviso_A, Aviso_B$) que comparten bloque espacial y tipológico con superposición temporal.
+- **Grano:** 1 fila por par de avisos candidatos ($Aviso_A, Aviso_B$) que comparten bloque espacial y tipológico con superposición temporal y con evidencia comparable suficiente (`peso_evidencia >= 0.50`).
 - **Clave Primaria:** `id_par` (SHA-256 de `surrogate_aviso_a` + `surrogate_aviso_b`).
 - **Garantía Anti-Simetría:** `surrogate_aviso_a < surrogate_aviso_b`.
 
@@ -168,10 +170,12 @@ erDiagram
 | `misma_inmobiliaria_flag` | `BOOLEAN` | NO | `TRUE` si `id_inmobiliaria_a = id_inmobiliaria_b`. |
 | `distancia_metros` | `DOUBLE` | SÍ | Distancia geodésica Haversine ($\ge 0.0$). |
 | `ratio_dif_precio` | `DOUBLE` | SÍ | $\in [0.0, 1.0]$. $|P_A - P_B| / \max(P_A, P_B)$. |
-| `ratio_dif_superficie` | `DOUBLE` | SÍ | $\in [0.0, 0.15]$ por condición de tolerancia continua. |
-| `dif_ambientes` | `BIGINT` | SÍ | $\in \{0, 1\}$. |
-| `similitud_titulo_jaccard` | `DOUBLE` | NO | $\in [0.0, 1.0]$. |
-| `score_similitud_global` | `DOUBLE` | NO | Ponderación multicriterio $\in [0.0, 1.0]$. |
+| `ratio_dif_superficie` | `DOUBLE` | SÍ | $\in [0.0, 0.15]$ por condición de tolerancia continua. NULL si algún aviso no informa superficie. |
+| `dif_ambientes` | `BIGINT` | SÍ | $\in \{0, 1\}$. NULL si algún aviso no informa ambientes. |
+| `similitud_titulo_jaccard` | `DOUBLE` | SÍ | $\in [0.0, 1.0]$. NULL si algún aviso no tiene título. |
+| `score_similitud_global` | `DOUBLE` | NO | Promedio ponderado $\in [0.0, 1.0]$ **solo de los campos comparables** en ambos avisos. Pesos: superficie 0,30, precio 0,25, ambientes 0,15, distancia 0,15, título 0,15. Un dato faltante cuenta como "sin evidencia", nunca como coincidencia. |
+| `peso_evidencia` | `DOUBLE` | NO | $\in [0.50, 1.0]$. Suma de los pesos de los campos que se pudieron comparar (1.0 = los cinco). Umbral mínimo provisorio: 0,50. |
+| `n_campos_comparables` | `INTEGER` | NO | $\in [1, 5]$. Cantidad de campos que se pudieron comparar. |
 | `mismo_edificio_distinto_depto` | `BOOLEAN` | NO | `TRUE` si se detecta piso/depto diferente. |
 | `es_terreno_lote_flag` | `BOOLEAN` | NO | `TRUE` si `tipo_propiedad IN ('terreno', 'lote')`. |
 | `zona_decision` | `VARCHAR` | NO | Dominio: `'unificacion_automatica'`, `'revision_humana'`, `'descarte'`. **Garantía:** si `es_terreno_lote_flag` o `mismo_edificio_distinto_depto` $\rightarrow$ máximo permitido es `'revision_humana'`. |
@@ -264,4 +268,5 @@ Al ejecutar el pipeline Gold, el validador contractual `src/gold/quality.py` deb
    $$\text{COUNT}(pares\_candidatos \text{ WHERE } zona\_decision = \text{'unificacion\_automatica'} \land mismo\_edificio\_distinto\_depto = \text{TRUE}) = 0$$
 5. **Orden temporal de Republicación:** $100\%$ de los registros de `eventos_republicacion` tienen `fecha_alta_nuevo` posterior a `fecha_baja_anterior` ($dias\_transcurridos \ge 1$) y `dentro_ventana_30d` coherente con los días.
 6. **Consistencia de Pregunta 1:** $100\%$ de concordancia lógica entre `republico_mas_de_5_flag` y `republicaciones_mes > 5`.
+7. **Evidencia de los pares:** $100\%$ de `pares_candidatos` tienen `peso_evidencia >= 0.50` y `score_similitud_global` entre 0 y 1.
 

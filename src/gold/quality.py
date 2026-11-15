@@ -83,6 +83,14 @@ def generate_gold_quality_report(gold_dir: Path, report_path: Path) -> Dict[str,
         GROUP BY zona_decision
     """).fetchall()
 
+    # Pares: evidencia comparable suficiente y score válido
+    pares_evidencia_insuficiente, pares_score_invalido = con.execute(f"""
+        SELECT
+            COALESCE(SUM((peso_evidencia < 0.5 OR peso_evidencia IS NULL)::INT), 0),
+            COALESCE(SUM((score_similitud_global IS NULL OR score_similitud_global < 0 OR score_similitud_global > 1)::INT), 0)
+        FROM read_parquet('{pares_pq}')
+    """).fetchone()
+
     # Desglose de tipos de contradicción
     tipos_contra = con.execute(f"""
         SELECT tipo_contradiccion, COUNT(*) 
@@ -141,13 +149,17 @@ def generate_gold_quality_report(gold_dir: Path, report_path: Path) -> Dict[str,
             "republicaciones_con_orden_temporal_invalido": repub_window[2],
             "republicaciones_flag_ventana_inconsistente": repub_window[3],
             "inconsistencias_logicas_pregunta_1": q1_inconsistencias,
+            "pares_con_evidencia_insuficiente": pares_evidencia_insuficiente,
+            "pares_con_score_invalido": pares_score_invalido,
             "cumple_contrato": (
                 sum(null_pks) == 0 and sum(duplicates.values()) == 0 and sum(foreign_keys.values()) == 0 and
                 lotes_auto == 0 and 
                 edif_auto == 0 and 
                 repub_window[2] == 0 and 
                 repub_window[3] == 0 and 
-                q1_inconsistencias == 0
+                q1_inconsistencias == 0 and
+                pares_evidencia_insuficiente == 0 and
+                pares_score_invalido == 0
             )
         },
         "estadisticas_pares_candidatos": {

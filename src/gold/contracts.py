@@ -49,6 +49,8 @@ PARES_CANDIDATOS_SCHEMA: Dict[str, str] = {
     "dif_ambientes": "BIGINT",
     "similitud_titulo_jaccard": "DOUBLE",
     "score_similitud_global": "DOUBLE",
+    "peso_evidencia": "DOUBLE",
+    "n_campos_comparables": "INTEGER",
     "mismo_edificio_distinto_depto": "BOOLEAN",
     "es_terreno_lote_flag": "BOOLEAN",
     "zona_decision": "VARCHAR",

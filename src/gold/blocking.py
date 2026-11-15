@@ -94,7 +94,10 @@ def build_avisos_unificados(con: duckdb.DuckDBPyConnection, silver_dir: Path, go
 
 
 def build_pares_candidatos(con: duckdb.DuckDBPyConnection, gold_dir: Path) -> int:
-    """Genera la tabla de pares candidatos aplicando bloqueo anti-boundary effect y reglas de negocio."""
+    """Genera la tabla de pares candidatos aplicando bloqueo anti-boundary effect y reglas de negocio.
+
+    El score es un promedio ponderado solo de los campos que se pueden comparar en ambos avisos:
+    un dato faltante cuenta como "sin evidencia" y no como coincidencia."""
     unificados_pq = (gold_dir / "avisos_unificados.parquet").as_posix()
     out_pq = (gold_dir / "pares_candidatos.parquet").as_posix()
 
@@ -165,52 +168,65 @@ def build_pares_candidatos(con: duckdb.DuckDBPyConnection, gold_dir: Path) -> in
                     )) <= 250
                 )
         ),
-        scored AS (
-            SELECT 
+        comp AS (
+            -- Cada comparación vale NULL cuando falta algún dato: un faltante no es una coincidencia.
+            SELECT
                 surrogate_aviso_a,
                 surrogate_aviso_b,
                 fuente_a,
                 fuente_b,
                 es_cruce_interfuente,
                 misma_inmobiliaria_flag,
+                tipo_propiedad,
+                dir_a,
+                dir_b,
+                tit_a,
+                tit_b,
                 distancia_metros,
-                -- Diferencia de precio relativa
-                CASE 
-                    WHEN p_a IS NOT NULL AND p_b IS NOT NULL AND GREATEST(p_a, p_b) > 0 THEN
-                        ROUND(ABS(p_a - p_b) / GREATEST(p_a, p_b), 4)
-                    ELSE NULL 
-                END AS ratio_dif_precio,
-                -- Diferencia de superficie relativa
-                CASE 
-                    WHEN s_a IS NOT NULL AND s_b IS NOT NULL AND GREATEST(s_a, s_b) > 0 THEN
-                        ROUND(ABS(s_a - s_b) / GREATEST(s_a, s_b), 4)
-                    ELSE 0.0 
-                END AS ratio_dif_superficie,
-                -- Diferencia de ambientes
-                ABS(COALESCE(amb_a, 0) - COALESCE(amb_b, 0)) AS dif_ambientes,
-                -- Similitud Jaccard de títulos
-                COALESCE(jaccard(tit_a, tit_b), 0.0) AS similitud_titulo_jaccard,
+                CASE WHEN p_a IS NOT NULL AND p_b IS NOT NULL AND GREATEST(p_a, p_b) > 0
+                     THEN ROUND(ABS(p_a - p_b) / GREATEST(p_a, p_b), 4) END AS ratio_dif_precio,
+                CASE WHEN s_a IS NOT NULL AND s_b IS NOT NULL AND GREATEST(s_a, s_b) > 0
+                     THEN ROUND(ABS(s_a - s_b) / GREATEST(s_a, s_b), 4) END AS ratio_dif_superficie,
+                CASE WHEN amb_a IS NOT NULL AND amb_b IS NOT NULL THEN ABS(amb_a - amb_b) END AS dif_ambientes,
+                CASE WHEN tit_a IS NOT NULL AND tit_b IS NOT NULL THEN jaccard(tit_a, tit_b) END AS similitud_titulo_jaccard
+            FROM pairs_base
+        ),
+        puntos AS (
+            SELECT *,
+                CASE WHEN ratio_dif_superficie IS NOT NULL THEN 0.30 * (1.0 - ratio_dif_superficie) END AS pt_superficie,
+                CASE WHEN ratio_dif_precio IS NOT NULL THEN 0.25 * (1.0 - LEAST(ratio_dif_precio, 1.0)) END AS pt_precio,
+                CASE WHEN dif_ambientes IS NOT NULL THEN 0.15 * (CASE WHEN dif_ambientes = 0 THEN 1.0 ELSE 0.5 END) END AS pt_ambientes,
+                CASE WHEN distancia_metros IS NOT NULL THEN 0.15 * GREATEST(0.0, 1.0 - (distancia_metros / 250.0)) END AS pt_distancia,
+                CASE WHEN similitud_titulo_jaccard IS NOT NULL THEN 0.15 * similitud_titulo_jaccard END AS pt_titulo,
+                -- Peso de la evidencia que se pudo comparar (1.0 = los cinco campos)
+                CAST(CASE WHEN ratio_dif_superficie IS NOT NULL THEN 0.30 ELSE 0.0 END
+                 + CASE WHEN ratio_dif_precio IS NOT NULL THEN 0.25 ELSE 0.0 END
+                 + CASE WHEN dif_ambientes IS NOT NULL THEN 0.15 ELSE 0.0 END
+                 + CASE WHEN distancia_metros IS NOT NULL THEN 0.15 ELSE 0.0 END
+                 + CASE WHEN similitud_titulo_jaccard IS NOT NULL THEN 0.15 ELSE 0.0 END AS DOUBLE) AS peso_evidencia,
+                ((ratio_dif_superficie IS NOT NULL)::INT + (ratio_dif_precio IS NOT NULL)::INT
+                 + (dif_ambientes IS NOT NULL)::INT + (distancia_metros IS NOT NULL)::INT
+                 + (similitud_titulo_jaccard IS NOT NULL)::INT) AS n_campos_comparables
+            FROM comp
+        ),
+        scored AS (
+            SELECT *,
+                -- Score: promedio ponderado SOLO de los campos comparables, en [0.0 - 1.0]
+                ROUND((COALESCE(pt_superficie, 0.0) + COALESCE(pt_precio, 0.0) + COALESCE(pt_ambientes, 0.0)
+                       + COALESCE(pt_distancia, 0.0) + COALESCE(pt_titulo, 0.0)) / NULLIF(peso_evidencia, 0.0), 4) AS score_similitud_global,
                 -- Detección de departamentos distintos en el mismo edificio (ej. "3° A" vs. "5° B")
                 COALESCE((
                     (dir_a IS NOT NULL AND dir_b IS NOT NULL AND dir_a = dir_b)
                     AND (
-                        regexp_extract(tit_a, '(\\d+)\\s*(piso|°|º|ambientes)', 1) != 
+                        regexp_extract(tit_a, '(\\d+)\\s*(piso|°|º|ambientes)', 1) !=
                         regexp_extract(tit_b, '(\\d+)\\s*(piso|°|º|ambientes)', 1)
                     )
                 ), FALSE) AS mismo_edificio_distinto_depto,
                 -- Regla de lotes y terrenos
-                (tipo_propiedad IN ('terreno', 'lote')) AS es_terreno_lote_flag,
-                -- Ponderación global multicriterio de similitud [0.0 - 1.0]
-                ROUND(
-                    (0.30 * (1.0 - (CASE WHEN s_a IS NOT NULL AND s_b IS NOT NULL AND GREATEST(s_a, s_b) > 0 THEN ROUND(ABS(s_a - s_b) / GREATEST(s_a, s_b), 4) ELSE 0.0 END))) +
-                    (0.25 * (1.0 - LEAST(COALESCE((CASE WHEN p_a IS NOT NULL AND p_b IS NOT NULL AND GREATEST(p_a, p_b) > 0 THEN ROUND(ABS(p_a - p_b) / GREATEST(p_a, p_b), 4) ELSE NULL END), 0.20), 1.0))) +
-                    (0.15 * (CASE WHEN ABS(COALESCE(amb_a, 0) - COALESCE(amb_b, 0)) = 0 THEN 1.0 ELSE 0.5 END)) +
-                    (0.15 * (CASE WHEN distancia_metros IS NOT NULL THEN GREATEST(0.0, 1.0 - (distancia_metros / 250.0)) ELSE 0.70 END)) +
-                    (0.15 * COALESCE(jaccard(tit_a, tit_b), 0.0))
-                , 4) AS score_similitud_global
-            FROM pairs_base
+                (tipo_propiedad IN ('terreno', 'lote')) AS es_terreno_lote_flag
+            FROM puntos
         )
-        SELECT 
+        SELECT
             sha256(surrogate_aviso_a || ':' || surrogate_aviso_b) AS id_par,
             surrogate_aviso_a,
             surrogate_aviso_b,
@@ -224,10 +240,12 @@ def build_pares_candidatos(con: duckdb.DuckDBPyConnection, gold_dir: Path) -> in
             dif_ambientes,
             similitud_titulo_jaccard,
             score_similitud_global,
+            peso_evidencia,
+            n_campos_comparables,
             mismo_edificio_distinto_depto,
             es_terreno_lote_flag,
             -- Regla de negocio: Lotes y Unidades distintas NUNCA se unifican automáticamente
-            CASE 
+            CASE
                 WHEN es_terreno_lote_flag OR mismo_edificio_distinto_depto THEN
                     CASE WHEN score_similitud_global >= 0.70 THEN 'revision_humana' ELSE 'descarte' END
                 -- E1: todas las sugerencias requieren revisión hasta validar los umbrales.
@@ -236,7 +254,8 @@ def build_pares_candidatos(con: duckdb.DuckDBPyConnection, gold_dir: Path) -> in
                 ELSE 'descarte'
             END AS zona_decision
         FROM scored
-        WHERE score_similitud_global >= 0.70;
+        -- Un par necesita evidencia comparable suficiente (al menos la mitad del peso total) y score >= 0.70
+        WHERE peso_evidencia >= 0.50 AND score_similitud_global >= 0.70;
 
         COPY v_pares_candidatos_stage TO '{out_pq}' (FORMAT PARQUET, COMPRESSION ZSTD, COMPRESSION_LEVEL 1);
     """

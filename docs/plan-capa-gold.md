@@ -137,7 +137,7 @@ Todas las tablas Gold se alimentan exclusivamente de la capa Silver conformada:
 | `ratio_dif_superficie` | DOUBLE | SÍ | $|S_A - S_B| / \max(S_A, S_B)$. |
 | `dif_ambientes` | BIGINT | SÍ | $|Amb_A - Amb_B|$. |
 | `similitud_titulo_jaccard` | DOUBLE | NO | Similitud de tokens de títulos limpios $[0.0 - 1.0]$. |
-| `score_similitud_global` | DOUBLE | NO | Ponderación multicriterio de similitud $[0.0 - 1.0]$. |
+| `score_similitud_global` | DOUBLE | NO | Promedio ponderado de similitud $[0.0 - 1.0]$ solo sobre los campos comparables; un faltante no suma. Ver el contrato (3.2). |
 | `mismo_edificio_distinto_depto` | BOOLEAN | NO | True si detecta piso/depto diferente en la misma dirección. |
 | `es_terreno_lote_flag` | BOOLEAN | NO | True si es terreno o lote. |
 | `zona_decision` | VARCHAR | NO | `'unificacion_automatica'`, `'revision_humana'`, `'descarte'`. |
