@@ -7,6 +7,7 @@ Ejecuta secuencialmente la construcción de:
 4. flags_contradiccion.parquet (auditoría Regex/NLP ficha vs. texto)
 5. resumen_inmobiliaria_mes.parquet (agregación que responde la Pregunta 1)
 6. gold_quality_report.json (validación contractual automática)
+7. gold_estrella.duckdb (esquema estrella de consumo sobre los Parquet anteriores)
 """
 
 import time
@@ -22,6 +23,7 @@ from src.gold.republications import build_eventos_republicacion
 from src.gold.contradictions import build_flags_contradiccion
 from src.gold.aggregator import build_resumen_inmobiliaria_mes
 from src.gold.quality import generate_gold_quality_report
+from src.gold.star_schema import build_estrella
 
 
 def build_gold() -> Dict[str, Any]:
@@ -72,6 +74,13 @@ def build_gold() -> Dict[str, Any]:
     report = generate_gold_quality_report(gold_dir, report_path)
     if not report['garantias_calidad']['cumple_contrato']:
         raise ValueError('Fallaron controles técnicos Gold; consultar gold_quality_report.json.')
+
+    # 7. Esquema estrella (vistas de consumo sobre Gold; Konieczny cap. 8, Denormalizer)
+    print("-> 7/7. Publicando esquema estrella en gold_estrella.duckdb...")
+    t0 = time.time()
+    estrella = build_estrella(gold_dir, silver_dir)
+    estado = "OK" if estrella["cumple_integridad"] else "AVISO: hay claves duplicadas o FK huérfanas"
+    print(f"   [{estado}] estrella publicada en {time.time() - t0:.2f} s (ver gold_estrella_report.json)")
 
     elapsed_total = time.time() - t_start
     print(f"=== Construcción Capa Gold Finalizada con Éxito en {elapsed_total:.2f} s ===")

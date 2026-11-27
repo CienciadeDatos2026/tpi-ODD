@@ -270,3 +270,16 @@ Al ejecutar el pipeline Gold, el validador contractual `src/gold/quality.py` deb
 6. **Consistencia de Pregunta 1:** $100\%$ de concordancia lógica entre `republico_mas_de_5_flag` y `republicaciones_mes > 5`.
 7. **Evidencia de los pares:** $100\%$ de `pares_candidatos` tienen `peso_evidencia >= 0.50` y `score_similitud_global` entre 0 y 1.
 
+
+---
+
+## 5. Capa de Consumo: Esquema Estrella
+
+Sobre las cinco tablas anteriores se publica un modelo dimensional de solo lectura en `data/3-gold/gold_estrella.duckdb`. Se arma como último paso de la capa Gold, o por separado con `python main.py --layer estrella`. Sigue el patrón Normalizer + Denormalizer en variante estrella (Konieczny, cap. 8).
+
+- **Hechos:** `fact_par_candidato`, `fact_republicacion`, `fact_contradiccion`, `fact_inmobiliaria_mes`.
+- **Dimensiones:** `dim_aviso`, `dim_inmobiliaria`, `dim_ubicacion`, `dim_fecha`, `dim_fuente`.
+- **Garantías** (en `gold_estrella_report.json`): claves de dimensión y de hecho sin duplicados, y ninguna FK huérfana. Las FK nulas se reemplazan por el miembro `SIN_DATO`.
+- Las tablas Parquet de las secciones anteriores siguen siendo la fuente de verdad. La estrella no las modifica.
+
+El detalle de grano, claves, diagrama y decisiones está en [Modelo estrella sobre Gold](E1-ingenieria-datos/modelo-estrella.md).
