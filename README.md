@@ -21,7 +21,7 @@ Identificar posibles avisos de la misma propiedad, secuencias de republicación 
 |---|---|---|
 | E0 · Problema y fuentes | Planteo y selección inicial | [Ficha](ficha.md) |
 | E1 · Ingeniería de datos | Fuentes inspeccionadas y capas ejecutadas localmente; controles técnicos aprobados, evaluación de negocio pendiente | [Índice E1](docs/E1-ingenieria-datos/README.md) · [Análisis y diccionario](docs/E1-ingenieria-datos/analisis-fuentes.md) · [Ejecución y límites](docs/E1-ingenieria-datos/ejecucion-capas.md) |
-| E2 · Features y modelos | En curso: muestra de 400 pares para etiquetar a mano, variables, línea base, bitácora y dos familias de modelos preparados; faltan las etiquetas y los resultados | [Guía E2](docs/E2-features-modelos/README.md) · [Etiquetado](etiquetas/README.md) · `notebooks/E2-features-modelos/` |
+| E2 · Features y modelos | En curso: 400 pares etiquetados y resultados ejecutados (línea base, bitácora y dos familias de modelos); faltan las conclusiones y la explicación de errores | [Guía E2](docs/E2-features-modelos/README.md) · [Etiquetado](etiquetas/README.md) · `notebooks/E2-features-modelos/` |
 | E3 · NLP | Pendiente | `notebooks/E3-nlp/` |
 | E4 · Text-to-SQL y RAG | Pendiente | `notebooks/E4-text-to-sql-rag/` |
 | E5 · Agentes | Pendiente | `notebooks/E5-agentes/` |

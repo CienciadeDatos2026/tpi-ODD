@@ -7,9 +7,9 @@
 | Pieza | Estado |
 |---|---|
 | Muestra de 400 pares y planillas de etiquetado | Lista (`etiquetas/`) |
-| Etiquetado a mano por el equipo | **Pendiente (es lo que falta para tener resultados)** |
-| Variables, línea base, 11 experimentos, dos familias de modelos, análisis de errores | Código listo y probado con etiquetas inventadas; sin resultados reales todavía |
-| Bitácora con resultados reales y explicación del resultado negativo | Pendiente de etiquetas |
+| Etiquetado del equipo | Completo: 400 pares con etiqueta final (10 desacuerdos resueltos); 314 utilizables y 86 `no_se` |
+| Variables, línea base, 11 experimentos, dos familias de modelos, análisis de errores | Ejecutado el 27/11/2026: AP 0,71 en la línea base y 0,90 en los mejores modelos (E09 y E11), con predicciones fuera de muestra |
+| Bitácora ([CSV](bitacora_experimentos.csv)) | Generada; **falta escribir la explicación del resultado negativo**, los patrones de error y las conclusiones |
 
 ## Cómo se conecta con la consigna
 
@@ -54,8 +54,9 @@
 - No se probó nada sobre los 3,9 millones de pares: la entrega no incluye puntuar todo el catálogo.
 - Las copias fabricadas y los pares trampa automáticos de la ficha **no se implementaron** en esta entrega; la evidencia es solo el etiquetado a mano.
 
-## Uso de IA (borrador para la ficha; completar lo que verificaron)
+## Uso de IA
 
-- **En qué se usó:** un asistente de IA (Claude) exploró los datos de Gold, diseñó la muestra de etiquetado y escribió el código de `src/ml/`, los scripts `e2_*`, las pruebas y el notebook.
-- **Qué se probó:** el código tiene pruebas automáticas (`python -m unittest tests.test_e2_etiquetado tests.test_e2_modelado`) y el notebook se ejecutó de punta a punta con etiquetas inventadas, solo para comprobar que corre. Esas cifras no son resultados.
-- **Qué debe verificar el equipo por su cuenta:** _completar_ (por ejemplo: revisar una muestra de las planillas, el criterio de etiquetado, los resultados y las explicaciones).
+- **En qué se usó** (asistente de IA: Claude):
+  - Exploró los datos de Gold, diseñó la muestra de etiquetado y escribió el código de `src/ml/`, los scripts `e2_*`, las pruebas y el notebook.
+  - Ejecutó el notebook con las etiquetas finales el 27/11/2026 y revisó la solidez de los resultados.
+- **Qué se probó:** pruebas automáticas (`python -m unittest discover -s tests`; las 47 pasan al 27/11/2026). Se comparó el resultado con la resolución propuesta por la IA (314 pares) y sin esos 10 pares (307): el AP de la línea base y de los modelos cambia en 0,013 o menos. Un veredicto sí cambia: E11 contra E10 pasa de `mejora` (307) a `sin_cambio_apreciable` (314).

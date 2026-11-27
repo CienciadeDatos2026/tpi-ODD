@@ -1,0 +1,15 @@
+{
+  "pares_en_muestra": 400,
+  "pares_con_todas_las_respuestas": 400,
+  "pares_con_etiqueta_final": 400,
+  "pares_en_conflicto": 0,
+  "pares_dobles_comparados": 100,
+  "acuerdo_simple_dobles": 0.9,
+  "kappa_cohen_dobles": 0.8446481280099427,
+  "distribucion_etiquetas": {
+    "distinta": 190,
+    "misma": 87,
+    "no_se": 86,
+    "distinta_mismo_edificio": 37
+  }
+}

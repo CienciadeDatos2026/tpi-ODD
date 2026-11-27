@@ -30,6 +30,11 @@ define la ficha: sirve para **entrenar** los modelos y para **medir** si acierta
 - A quien etiqueta **no se le muestra el puntaje** para evitar que se deje llevar por él.
 - Semilla fija (42): `python scripts/e2_preparar_etiquetado.py` reproduce la misma muestra. **No volver a correrlo después de empezar a etiquetar:** reemplaza las planillas.
 
+## Resolución de los desacuerdos
+
+De los 100 pares dobles, 10 tuvieron respuestas distintas (acuerdo 90 %, kappa de Cohen 0,84, medidos antes de
+resolver). En ninguno una persona respondió "misma" y la otra "distinta".
+
 ## Límites que hay que declarar
 
 - La muestra solo contiene pares que el bloqueo de la entrega 1 ya propuso. El recall que se mida es sobre **estos candidatos**, no sobre todos los duplicados reales del catálogo: los que el bloqueo nunca propuso no se ven.
