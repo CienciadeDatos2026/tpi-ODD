@@ -3,7 +3,7 @@
 - `io/`: lectores de CSV, JSON, Excel y SQLite en modo de solo lectura.
 - `bronze/`: orquestación de ingesta y manifiesto.
 - `silver/`: normalización, cuarentena, tablas conformadas y reporte técnico.
-- `gold/`: candidatos, secuencias, alertas, agregaciones y validación de claves.
+- `gold/`: candidatos, secuencias, alertas, agregaciones, validación de claves y esquema estrella de consumo (`star_schema.py`).
 - `ml/`: entrega 2 (muestra y planillas de etiquetado, variables, modelos, bitácora de experimentos).
 - `utils/paths.py`: rutas relativas a la raíz del proyecto.
 - `utils/database.py`: conexiones DuckDB limitadas en memoria e hilos, con temporales locales.

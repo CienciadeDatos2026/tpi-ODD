@@ -67,6 +67,7 @@ DuckDB usa por defecto 1 GB de memoria y dos hilos por conexión, con temporales
 - [Guía de notebooks](notebooks/README.md): reconocimiento y carpetas Bronze, Silver y Gold dentro de E1; carpetas reservadas para E2–E5.
 - [Código reutilizable](src/README.md): lectores, transformaciones y controles.
 - [Contrato Gold](docs/contrato_datos_gold.md): grano y campos de las salidas, con límites del prototipo.
+- [Modelo estrella](docs/E1-ingenieria-datos/modelo-estrella.md): hechos y dimensiones sobre Gold para análisis y Text-to-SQL (`main.py --layer estrella`).
 - `scripts/profile_sources.py`: reproduce el perfil y el documento de análisis.
 - `scripts/generate_silver_notebook.py`: regenera la plantilla Silver en su nueva ubicación.
 - `scripts/execute_notebooks.py`: ejecuta las celdas y guarda outputs con el entorno invocante.

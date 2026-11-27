@@ -8,6 +8,7 @@ Ejecuta de punta a punta las tres capas de la arquitectura Lakehouse:
 Uso:
     python main.py             # Ejecuta el pipeline completo (Bronze -> Silver -> Gold)
     python main.py --layer gold # Ejecuta solo una capa específica
+    python main.py --layer estrella # Solo republica el esquema estrella sobre el Gold existente
 """
 
 import sys
@@ -19,6 +20,7 @@ from pathlib import Path
 from src.bronze.ingest_manager import run_bronze_ingestion
 from src.silver.transform_manager import transform_silver
 from src.gold.build_gold import build_gold
+from src.gold.star_schema import build_estrella
 
 
 def print_banner(text: str) -> None:
@@ -54,6 +56,15 @@ def run_pipeline(layer: str = "all") -> int:
             gold_summary = build_gold()
             print(f"\n[OK] Capa Gold finalizada con éxito en {time.time() - t_g:.2f} s")
 
+        # 3b. Solo el esquema estrella, sin recalcular Gold (ya se arma dentro de la capa Gold)
+        if layer == "estrella":
+            print_banner("ESQUEMA ESTRELLA SOBRE GOLD")
+            t_e = time.time()
+            estrella = build_estrella()
+            if not estrella["cumple_integridad"]:
+                print("[AVISO] Hay claves duplicadas o FK huérfanas; ver gold_estrella_report.json")
+            print(f"\n[OK] Esquema estrella publicado en {time.time() - t_e:.2f} s")
+
         t_total = time.time() - t_start
         print_banner(f"PIPELINE COMPLETADO EXITOSAMENTE EN {t_total:.2f} SEGUNDOS")
         return 0
@@ -69,7 +80,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Ejecutor maestro del pipeline de datos Properati.")
     parser.add_argument(
         "--layer",
-        choices=["all", "bronze", "silver", "gold"],
+        choices=["all", "bronze", "silver", "gold", "estrella"],
         default="all",
         help="Capa a ejecutar (default: all)."
     )

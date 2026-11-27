@@ -17,7 +17,7 @@ El paquete reúne fuentes de Properati que provienen de sistemas distintos, con 
 | `0-raw/` | Fuentes tal como llegan |
 | `1-bronze/` | Ingesta cruda o casi cruda |
 | `2-silver/` | Datos limpios, tipados y unificados |
-| `3-gold/` | Tablas para el análisis del escenario 9 |
+| `3-gold/` | Tablas para el análisis del escenario 9 y `gold_estrella.duckdb` (esquema estrella de consumo) |
 
 
 ## 0-raw · fuentes originales
