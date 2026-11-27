@@ -20,8 +20,8 @@ Identificar posibles avisos de la misma propiedad, secuencias de republicación 
 | Entrega | Estado y alcance | Documentación |
 |---|---|---|
 | E0 · Problema y fuentes | Planteo y selección inicial | [Ficha](ficha.md) |
-| E1 · Ingeniería de datos | Fuentes inspeccionadas y capas ejecutadas localmente; controles técnicos aprobados, evaluación de negocio pendiente | [Índice E1](docs/E1-ingenieria-datos/README.md) · [Análisis y diccionario](docs/E1-ingenieria-datos/analisis-fuentes.md) · [Ejecución y límites](docs/E1-ingenieria-datos/ejecucion-capas.md) |
-| E2 · Features y modelos | En revisión: 400 pares etiquetados, línea base, bitácora, dos familias de modelos, análisis de errores y conclusiones; modelo final E11 (AP 0,90 contra 0,71) | [Guía E2](docs/E2-features-modelos/README.md) · [Etiquetado](etiquetas/README.md) · `notebooks/E2-features-modelos/` |
+| E1 · Ingeniería de datos | Fuentes inspeccionadas y capas ejecutadas localmente; controles de estructura e integridad aprobados, con [reglas de dominio incumplidas](docs/contrato_datos_gold.md#42-reglas-que-los-datos-todavía-no-cumplen); evaluación de negocio pendiente | [Índice E1](docs/E1-ingenieria-datos/README.md) · [Análisis y diccionario](docs/E1-ingenieria-datos/analisis-fuentes.md) · [Ejecución y límites](docs/E1-ingenieria-datos/ejecucion-capas.md) |
+| E2 · Features y modelos | En revisión: 400 pares etiquetados, línea base, bitácora, dos familias de modelos, análisis de errores y conclusiones; modelo final E11 (AP 0,91 contra 0,71) | [Guía E2](docs/E2-features-modelos/README.md) · [Etiquetado](etiquetas/README.md) · `notebooks/E2-features-modelos/` |
 | E3 · NLP | Pendiente | `notebooks/E3-nlp/` |
 | E4 · Text-to-SQL y RAG | Pendiente | `notebooks/E4-text-to-sql-rag/` |
 | E5 · Agentes | Pendiente | `notebooks/E5-agentes/` |
