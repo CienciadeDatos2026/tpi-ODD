@@ -64,6 +64,21 @@ def parse_universal_date(val: Optional[object]) -> Optional[datetime.date]:
     return None
 
 
+def sql_fecha(expresion: str) -> str:
+    """Expresión SQL (DuckDB) que convierte a DATE los formatos de las fuentes.
+
+    Reconoce ISO (con o sin hora), DD/MM/AAAA, DD-MM-AAAA y D-mes-AAAA con el mes
+    abreviado en español. Un `TRY_CAST` simple deja en NULL los tres últimos.
+    """
+    texto = f"lower(trim(CAST({expresion} AS VARCHAR)))"
+    for abreviatura, numero in MESES_ESPANOL.items():
+        texto = f"regexp_replace({texto}, '[-/ ]{abreviatura}[-/ ]', '-{numero:02d}-')"
+    return (
+        f"CAST(COALESCE(TRY_STRPTIME({texto}, ['%d/%m/%Y', '%d-%m-%Y']), "
+        f"TRY_CAST({texto} AS DATE)) AS DATE)"
+    )
+
+
 def resolve_publication_dates(
     start_val: Optional[object],
     end_val: Optional[object]

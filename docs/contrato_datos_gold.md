@@ -8,7 +8,7 @@ El [análisis de fuentes](E1-ingenieria-datos/analisis-fuentes.md) y la [ejecuci
 - **Equipo:** ODD · O'Reilly-Driven Decision (Equipo 9)
 - **Situación:** 9 · Avisos a unificar o corregir
 - **Área:** Calidad del Catálogo (Properati)
-- **Versión del Contrato:** 1.2.0 (Entrega 1, corrección de republicaciones y del score de pares)
+- **Versión del Contrato:** 1.3.0 (Entrega 1; corrige precios del historial, evidencia de contradicciones, grupos de propiedad e inmobiliarias NEA — ver [ejecución](E1-ingenieria-datos/ejecucion-capas.md))
 - **Estado:** Contrato técnico E1 ejecutado / validación de negocio pendiente
 - **Formato de Almacenamiento:** Apache Parquet (Compresión ZSTD) en `data/3-gold/`
 
@@ -147,7 +147,7 @@ erDiagram
 | `fecha_baja` | `DATE` | SÍ | $\ge \text{fecha\_alta}$ o NULL. |
 | `es_activo` | `BOOLEAN` | NO | `TRUE` si `fecha_baja IS NULL`. |
 | `id_bloque_espacial` | `VARCHAR` | SÍ | Clave de celda espacial fina para blocking. |
-| `id_grupo_propiedad` | `VARCHAR` | SÍ | Identificador de cluster de unidad física única. |
+| `id_grupo_propiedad` | `VARCHAR` | SÍ | Agrupación heurística preliminar, no una identidad física validada. Coinciden operación, tipo, zona, superficie redondeada y ambientes. Sin superficie, sin ambientes o con tipo `'otro'`, el aviso queda en un grupo propio. |
 | `propiedad_canonica_flag` | `BOOLEAN` | NO | `TRUE` si representa la oferta canónica del grupo. |
 | `zona_decision` | `VARCHAR` | NO | Dominio: `'unificacion_automatica'`, `'revision_humana'`, `'no_unificar'`. |
 

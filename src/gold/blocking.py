@@ -56,20 +56,25 @@ def build_avisos_unificados(con: duckdb.DuckDBPyConnection, silver_dir: Path, go
                         ELSE 'ISOLATED:' || a.surrogate_aviso_id
                     END
                 ) AS id_bloque_espacial,
-                -- Agrupamiento base V1 determinístico
+                -- Agrupamiento base V1 determinístico. Un dato faltante no es una coincidencia:
+                -- sin superficie, sin ambientes o con tipo 'otro' el aviso queda en su propio grupo.
                 sha256(
-                    a.tipo_operacion || ':' || 
-                    a.tipo_propiedad || ':' || 
-                    COALESCE(a.provincia_norm, 'SIN_PROV') || ':' || 
-                    COALESCE(a.localidad_norm, 'SIN_LOC') || ':' || 
-                    CASE 
-                        WHEN a.barrio_norm IS NOT NULL THEN a.barrio_norm
-                        WHEN a.latitud IS NOT NULL AND a.longitud IS NOT NULL THEN ROUND(a.latitud, 2)::VARCHAR || '_' || ROUND(a.longitud, 2)::VARCHAR
-                        WHEN a.direccion_limpia IS NOT NULL THEN 'DIR:' || a.direccion_limpia
-                        ELSE 'ISOLATED:' || a.surrogate_aviso_id
-                    END || ':' ||
-                    COALESCE(ROUND(a.superficie_total_m2)::VARCHAR, '0') || ':' ||
-                    COALESCE(a.ambientes::VARCHAR, '0')
+                    CASE WHEN a.superficie_total_m2 IS NULL OR a.ambientes IS NULL OR a.tipo_propiedad = 'otro'
+                    THEN 'SOLO:' || a.surrogate_aviso_id
+                    ELSE
+                        a.tipo_operacion || ':' ||
+                        a.tipo_propiedad || ':' ||
+                        COALESCE(a.provincia_norm, 'SIN_PROV') || ':' ||
+                        COALESCE(a.localidad_norm, 'SIN_LOC') || ':' ||
+                        CASE
+                            WHEN a.barrio_norm IS NOT NULL THEN a.barrio_norm
+                            WHEN a.latitud IS NOT NULL AND a.longitud IS NOT NULL THEN ROUND(a.latitud, 2)::VARCHAR || '_' || ROUND(a.longitud, 2)::VARCHAR
+                            WHEN a.direccion_limpia IS NOT NULL THEN 'DIR:' || a.direccion_limpia
+                            ELSE 'ISOLATED:' || a.surrogate_aviso_id
+                        END || ':' ||
+                        ROUND(a.superficie_total_m2)::VARCHAR || ':' ||
+                        a.ambientes::VARCHAR
+                    END
                 ) AS id_grupo_propiedad
             FROM read_parquet('{silver_avisos_pq}') a
             LEFT JOIN read_parquet('{silver_inm_pq}') i ON a.id_inmobiliaria = i.id_inmobiliaria

@@ -77,6 +77,22 @@ def _normalize_currency(curr_val: Optional[object]) -> Optional[str]:
     return c if c else None
 
 
+def sql_importe(expresion: str) -> str:
+    """Expresión SQL (DuckDB) que convierte un importe en texto a DOUBLE.
+
+    El punto seguido de grupos de exactamente tres dígitos es separador de miles
+    ('370.000' son 370000), la misma regla que `parse_price_and_currency`. El resto
+    se lee como decimal con punto ('350000.0') o formato latino ('200.588,93').
+    """
+    texto = f"trim(CAST({expresion} AS VARCHAR))"
+    return (
+        f"CASE WHEN regexp_full_match({texto}, '-?[1-9][0-9]{{0,2}}(\\.[0-9]{{3}})+') "
+        f"THEN TRY_CAST(replace({texto}, '.', '') AS DOUBLE) "
+        f"ELSE COALESCE(TRY_CAST({texto} AS DOUBLE), "
+        f"TRY_CAST(replace(replace({texto}, '.', ''), ',', '.') AS DOUBLE)) END"
+    )
+
+
 def parse_surface(val: Optional[object]) -> Tuple[Optional[float], bool]:
     """Extrae la superficie en m2 y evalúa si es un outlier (< 5 o > 50.000)."""
     if val is None:

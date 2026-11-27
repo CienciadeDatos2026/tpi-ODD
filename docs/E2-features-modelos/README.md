@@ -50,7 +50,7 @@
 
 - El recall se mide sobre candidatos que propuso el bloqueo de la entrega 1, no sobre todos los duplicados del catálogo.
 - Con 400 pares las métricas son inestables; el mejor modelo se elige con los mismos datos con que se mide.
-- La muestra depende de la versión de Gold del 15/11/2026 (12:02 UTC). Si se regenera Gold hay que comprobar que los `id_par` sigan existiendo; `construir_features` avisa si faltan.
+- La muestra se armó sobre la versión de Gold del 15/11/2026 (12:02 UTC). Gold se regeneró el 27/11/2026 y los 400 `id_par` siguen existiendo (cambian variables en 41 pares y los grupos de validación; ver [ejecución E1](../E1-ingenieria-datos/ejecucion-capas.md)). Si se vuelve a regenerar hay que comprobarlo; `construir_features` avisa si faltan.
 - No se probó nada sobre los 3,9 millones de pares: la entrega no incluye puntuar todo el catálogo.
 - Las copias fabricadas y los pares trampa automáticos de la ficha **no se implementaron** en esta entrega; la evidencia es solo el etiquetado a mano.
 

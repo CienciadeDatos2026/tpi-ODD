@@ -14,19 +14,13 @@ from src.utils.database import connect_analytics
 import pandas as pd
 
 from src.utils.paths import get_bronze_dir, get_silver_dir
-from src.silver.normalizers.taxonomy import resolve_nea_agency, normalize_property_type
-from src.silver.normalizers.dates import parse_universal_date
-from src.silver.normalizers.numeric import parse_price_and_currency, parse_surface, parse_integer_count
-from src.silver.normalizers.text import sanitize_text
+from src.silver.normalizers.taxonomy import resolve_nea_agency, normalize_property_type, index_agencies
+from src.silver.normalizers.dates import parse_universal_date, sql_fecha
+from src.silver.normalizers.numeric import parse_price_and_currency, parse_surface, parse_integer_count, sql_importe
+from src.silver.normalizers.text import sanitize_text, register_html_decoder
 from src.silver.normalizers.currency import ensure_exchange_rate_bronze
 from src.silver.quality import generate_quality_report
 from src.silver.historial import build_silver_historial
-
-
-def _hash_agency(contacto: str) -> str:
-    """Genera hash determinístico para inmobiliarias de Red NEA."""
-    h = hashlib.md5(contacto.strip().lower().encode("utf-8")).hexdigest()[:6].upper()
-    return f"INM-NEA-{h}"
 
 
 def transform_silver() -> Dict[str, Any]:
@@ -42,6 +36,7 @@ def transform_silver() -> Dict[str, Any]:
 
     con = connect_analytics()
     con.execute("SET preserve_insertion_order = false;")
+    register_html_decoder(con)
 
     # 1. Padrón Maestro de Inmobiliarias (CRM + Red NEA Sintéticas)
     print("-> 1. Normalizando padrón maestro de inmobiliarias...")
@@ -63,13 +58,16 @@ def transform_silver() -> Dict[str, Any]:
             zona,
             plan,
             TRY_CAST(tarifa_mensual_ars AS DOUBLE) as tarifa_mensual_ars,
-            TRY_CAST(fecha_alta AS DATE) as fecha_alta,
-            TRY_CAST(fecha_baja AS DATE) as fecha_baja,
+            {sql_fecha('fecha_alta')} as fecha_alta,
+            {sql_fecha('fecha_baja')} as fecha_baja,
             'CRM' as origen_sistema
         FROM read_parquet('{inm_bronze_pq}')
     """).fetchdf()
 
     existing_inm_ids = set(df_inm["id_inmobiliaria"].dropna().unique())
+    # La Red NEA solo trae el nombre: se cruza contra las inmobiliarias del CRM de la región.
+    df_crm_nea = df_inm[df_inm["provincia"].isin(["Chaco", "Corrientes"])]
+    crm_nea = index_agencies(zip(df_crm_nea["id_inmobiliaria"], df_crm_nea["razon_social"]))
 
     # Procesar Red NEA para agencias sintéticas y avisos
     print("-> 2. Procesando Red NEA (~2.5k filas)...")
@@ -93,7 +91,7 @@ def transform_silver() -> Dict[str, Any]:
                     continue
 
                 contacto = str(r["contacto"]).strip() if pd.notna(r["contacto"]) else None
-                id_inm, nom_inm = resolve_nea_agency(contacto)
+                id_inm, nom_inm = resolve_nea_agency(contacto, crm_nea)
                 if id_inm not in existing_inm_ids:
                     existing_inm_ids.add(id_inm)
                     synthetic_agencies.append({
@@ -249,7 +247,7 @@ def transform_silver() -> Dict[str, Any]:
             title as titulo_original,
             regexp_replace(regexp_replace(lower(title), '<[^>]+>', ' ', 'g'), '\\s+', ' ', 'g') as titulo_limpio,
             description as descripcion_original,
-            regexp_replace(regexp_replace(lower(description), '<[^>]+>', ' ', 'g'), '\\s+', ' ', 'g') as descripcion_limpia,
+            regexp_replace(regexp_replace(lower(CASE WHEN contains(description, '&') THEN decodificar_html(description) ELSE description END), '<[^>]+>', ' ', 'g'), '\\s+', ' ', 'g') as descripcion_limpia,
             start_d as fecha_alta,
             end_d as fecha_baja,
             (start_d <= '2026-07-31'::DATE AND (end_d IS NULL OR end_d > '2026-07-31'::DATE)) as es_activo,
@@ -338,7 +336,7 @@ def transform_silver() -> Dict[str, Any]:
             tit_raw as titulo_original,
             regexp_replace(regexp_replace(lower(tit_raw), '<[^>]+>', ' ', 'g'), '\\s+', ' ', 'g') as titulo_limpio,
             desc_raw as descripcion_original,
-            regexp_replace(regexp_replace(lower(desc_raw), '<[^>]+>', ' ', 'g'), '\\s+', ' ', 'g') as descripcion_limpia,
+            regexp_replace(regexp_replace(lower(CASE WHEN contains(desc_raw, '&') THEN decodificar_html(desc_raw) ELSE desc_raw END), '<[^>]+>', ' ', 'g'), '\\s+', ' ', 'g') as descripcion_limpia,
             start_d as fecha_alta,
             end_d as fecha_baja,
             (start_d <= '2026-07-31'::DATE AND (end_d IS NULL OR end_d > '2026-07-31'::DATE)) as es_activo,
@@ -467,9 +465,9 @@ def transform_silver() -> Dict[str, Any]:
                 id_captacion::VARCHAR as id_captacion,
                 sha256('catalogo:' || trim(id_aviso::VARCHAR)) as surrogate_aviso_id,
                 id_inmobiliaria::VARCHAR as id_inmobiliaria,
-                TRY_CAST(fecha_captacion AS DATE) as fecha_captacion,
-                COALESCE(TRY_CAST(precio_pedido_dueno AS DOUBLE), TRY_CAST(replace(replace(precio_pedido_dueno, '.', ''), ',', '.') AS DOUBLE)) as precio_pedido_dueno,
-                COALESCE(TRY_CAST(tasacion AS DOUBLE), TRY_CAST(replace(replace(tasacion, '.', ''), ',', '.') AS DOUBLE)) as tasacion,
+                {sql_fecha('fecha_captacion')} as fecha_captacion,
+                {sql_importe('precio_pedido_dueno')} as precio_pedido_dueno,
+                {sql_importe('tasacion')} as tasacion,
                 upper(trim(moneda)) as moneda,
                 lower(trim(tipo_contrato)) as tipo_contrato
             FROM read_parquet('{cap_bronze_pq}')
@@ -486,14 +484,14 @@ def transform_silver() -> Dict[str, Any]:
             COPY (
                 SELECT trim(id_reclamo) AS id_reclamo,
                        trim(id_inmobiliaria) AS id_inmobiliaria,
-                       TRY_CAST(fecha AS DATE) AS fecha_reclamo,
+                       {sql_fecha('fecha')} AS fecha_reclamo,
                        lower(trim(canal)) AS canal,
                        lower(trim(categoria)) AS categoria,
                        texto AS texto_original,
                        lower(trim(prioridad_asignada)) AS prioridad_asignada,
-                       TRY_CAST(fecha_resolucion AS DATE) AS fecha_resolucion,
-                       date_diff('day', TRY_CAST(fecha AS DATE), TRY_CAST(fecha_resolucion AS DATE)) AS dias_hasta_resolucion,
-                       (TRY_CAST(fecha_resolucion AS DATE) < TRY_CAST(fecha AS DATE)) AS fecha_resolucion_inconsistente_flag,
+                       {sql_fecha('fecha_resolucion')} AS fecha_resolucion,
+                       date_diff('day', {sql_fecha('fecha')}, {sql_fecha('fecha_resolucion')}) AS dias_hasta_resolucion,
+                       ({sql_fecha('fecha_resolucion')} < {sql_fecha('fecha')}) AS fecha_resolucion_inconsistente_flag,
                        _source_file, _batch_id, _record_hash
                 FROM read_parquet('{reclamos_bronze.as_posix()}')
             ) TO '{reclamos_out}' (FORMAT PARQUET, COMPRESSION ZSTD, COMPRESSION_LEVEL 1)
