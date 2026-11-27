@@ -4,7 +4,7 @@ Responde preguntas en español con una consulta SQL sobre el [modelo estrella](.
 
 ## Cómo funciona
 
-1. Se arma el prompt con el esquema (tablas, columnas, valores posibles y relaciones), reglas y tres ejemplos de pregunta → SQL.
+1. Se arma el prompt con el contexto, reglas y tres ejemplos de pregunta → SQL. El contexto sale del **[contrato de datos](../contrato_datos_gold.md#5-capa-de-consumo-esquema-estrella)** de E1, sección 5: significado de cada tabla y columna, **glosario del negocio** y convenciones ("este mes", `SIN_DATO`, fechas). Se completa con lo que se lee de la base: columnas, tipos y valores de ejemplo. Para corregir una interpretación del asistente se edita el contrato, no el código. Una prueba falla si una columna de la estrella no está descrita en el contrato.
 2. El LLM devuelve una consulta. Se usa **Gemini** (plan gratis de Google AI Studio). Si se agota el cupo, el servicio está saturado o falta la clave, se pasa a **Groq** (gratis) o a **xAI/Grok** (pago), según `LLM_RESPALDO`.
 3. Antes de ejecutar, se valida que sea **una sola sentencia SELECT** y que no lea archivos (`read_csv`, `FROM 'archivo'`, `ATTACH`, `PRAGMA`, etc.). La base se abre en **solo lectura**, con tope de filas (200) y de tiempo (60 s).
 4. Si DuckDB devuelve un error, se le muestra al modelo para que corrija la consulta, hasta 3 intentos.
@@ -45,12 +45,76 @@ r.dataframe()
 | Archivo | Qué hace |
 |---|---|
 | [`src/e4/llm.py`](../../src/e4/llm.py) | Proveedores (Gemini y compatibles con OpenAI), respaldo automático y caché |
-| [`src/e4/esquema.py`](../../src/e4/esquema.py) | Descripción del esquema estrella para el prompt |
+| [`src/e4/contrato.py`](../../src/e4/contrato.py) | Lee del contrato de datos el glosario, las convenciones y el diccionario de la estrella |
+| [`src/e4/esquema.py`](../../src/e4/esquema.py) | Arma el contexto del prompt: contrato + columnas y valores de la base + relaciones |
+| [`src/e4/evaluar.py`](../../src/e4/evaluar.py) | Evaluación por resultado de ejecución |
 | [`src/e4/text_to_sql.py`](../../src/e4/text_to_sql.py) | Prompt, validación, ejecución con reintentos y consola |
 | [`tests/test_text_to_sql.py`](../../tests/test_text_to_sql.py) | Pruebas con proveedores falsos: no usan red ni cupo |
 
+## Evaluación
+
+Hay 25 preguntas en [`src/e4/preguntas_evaluacion.json`](../../src/e4/preguntas_evaluacion.json), cada una con su SQL de referencia:
+
+| Categoría | Preguntas | Qué prueba |
+|---|---|---|
+| gerencia | 5 | Las cinco preguntas de la [ficha](../../ficha.md), tal como están escritas. G1: "este mes" (julio de 2026); la respuesta correcta es vacía. G3 y G4: listados de miles de avisos. G5: pregunta de documentos, no de datos: se espera `NO_RESPONDIBLE` |
+| simple | 5 | Una tabla, filtros, uso del miembro `SIN_DATO` |
+| agregación | 1 | Agrupar por dos dimensiones |
+| join | 4 | Hecho con una o dos dimensiones, incluido el rol del aviso A |
+| temporal | 4 | Uso de `dim_fecha` (mes, día de la semana) |
+| ranking | 4 | Top N, porcentajes y promedios |
+| no respondible | 2 | Datos que no existen (teléfono, visitas): se espera `NO_RESPONDIBLE` |
+
+Ninguna pregunta repite los ejemplos del prompt, y hay una prueba que lo verifica.
+
+**Métrica: exactitud por resultado** (*execution accuracy*). Se ejecutan el SQL generado y el de referencia, y se comparan los resultados, no el texto del SQL:
+
+- Los números se redondean a 2 decimales.
+- El orden de las filas solo cuenta en los top N.
+- Se aceptan columnas de más.
+- Algunas preguntas tienen referencias alternativas equivalentes. Por ejemplo, la fuente puede venir como código (`catalogo`) o como nombre (`Catálogo de avisos`).
+- Listados largos (G3, G4): el asistente muestra hasta 50 avisos de miles. Es correcta si todos los avisos mostrados están en la referencia.
+
+Antes de evaluar los modelos, se probó el evaluador con un "oráculo" que devuelve el SQL de referencia: obtuvo 25/25.
+
+```powershell
+.\.venv\Scripts\python.exe -m src.e4.evaluar                    # Gemini con respaldo Groq
+.\.venv\Scripts\python.exe -m src.e4.evaluar --proveedor groq   # un solo proveedor
+```
+
+Los resultados por pregunta (SQL generado, proveedor, intentos, error) quedan en `artifacts/e4_eval/`.
+
+### Resultados (27/11/2026)
+
+**Antes y después de tomar el contexto del contrato.** La primera versión usaba descripciones escritas en el código y 20 preguntas. La segunda toma el contexto del contrato, que suma el glosario y las convenciones, y agrega las 5 preguntas de la gerencia.
+
+| Corrida | Contexto | Preguntas | Correctas | Exactas | Al primer intento |
+|---|---|---|---|---|---|
+| Gemini con respaldo Groq ¹ | Código | 20 | 18 (90 %) | 18 (90 %) | 18 |
+| Groq `openai/gpt-oss-120b` | Código | 20 | 18 (90 %) | 16 (80 %) | 18 |
+| Groq con Gemini primero ² | Contrato | 25 | 25 (100 %) | 22 (88 %) | 25 |
+| Groq `openai/gpt-oss-120b` | Contrato | 25 | 24 (96 %) | 21 (84 %) | 24 |
+
+¹ En la primera corrida, S1 a S4 las respondió Groq porque Gemini estaba saturado. Las otras 16 las respondió Gemini (`gemini-3.5-flash`).
+² Gemini agotó su cupo diario después de la primera pregunta: 24 de las 25 las respondió Groq. **Falta repetir la corrida con Gemini cuando se renueve el cupo** para comparar los dos modelos con el contexto nuevo.
+
+"Exactas" exige además la misma cantidad de columnas. Las diferencias con "correctas" son respuestas con columnas de más, por ejemplo el total junto al día pedido.
+
+**Qué cambió con el contrato:**
+- **R2** (ranking de alertas) pasó de mal a bien en las dos corridas. El glosario dice que `SIN_DATO` no es una inmobiliaria, y ahora el modelo filtra `id_inmobiliaria <> 'SIN_DATO'`. Ojo: esta regla se escribió después de ver el error, así que la mejora en estas mismas preguntas es optimista.
+- **J4** (total de republicaciones Premium) y **T2** (día de la semana) también salieron bien, pero con un solo modelo y una sola corrida no alcanza para atribuirlo al contrato.
+- Las **5 preguntas de la gerencia** son nuevas para el modelo: salieron 5/5 en una corrida y 4/5 en la otra.
+
+**Errores (para el informe):**
+1. **`SIN_DATO` tomado como inmobiliaria** (R2, primera versión, los dos modelos). Causa: el contexto no definía el miembro desconocido. Se corrigió en el glosario del contrato.
+2. **Definición de negocio ambigua** (G2, segunda corrida de Groq). A "¿cuántos avisos activos son la misma propiedad publicada más de una vez?", el modelo contó los grupos con más de un aviso en cualquier momento (157.116 del catálogo). La referencia cuenta los grupos con más de un aviso **activo** (138.489). Las dos lecturas son defendibles: el glosario no decía si la repetición se mira entre avisos activos o en toda la historia. En la otra corrida, el mismo modelo con el mismo prompt eligió la lectura de la referencia. Corrección pendiente: precisarlo en el glosario.
+3. **Respuesta que no es la pedida** (T2 con Gemini, J4 con Groq, primera versión). Devolvieron los 7 días en lugar del día con más republicaciones, y el detalle por inmobiliaria en lugar del total. Causa: no hay convención sobre la forma de la respuesta ("¿qué día…?" pide una fila).
+
+Los modelos reconocieron siempre las preguntas no respondibles: teléfono, visitas y la política de sanciones (G5). En ninguna corrida hizo falta corregir una consulta por error de ejecución.
+
+**Variabilidad.** Con temperatura 0, el mismo modelo y el mismo prompt, G2 salió bien en una corrida y mal en la otra. Los porcentajes de una sola corrida tienen ruido: con 25 preguntas, una pregunta son 4 puntos.
+
 ## Pendiente
 
-- Conjunto de evaluación (15–20 preguntas con su resultado esperado) y métrica de exactitud por resultado.
 - Notebook de la entrega en `notebooks/E4-text-to-sql-rag/`.
-- Parte RAG.
+- No se hace RAG: la consigna permite elegir una sola pieza. La justificación va en `asistente.md`.

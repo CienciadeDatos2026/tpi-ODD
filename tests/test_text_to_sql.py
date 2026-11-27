@@ -14,16 +14,20 @@ from src.e4.text_to_sql import SQLNoPermitido, TextToSQL, extraer_sql, validar_s
 class Falso:
     """Proveedor que devuelve respuestas fijas en orden y registra los mensajes recibidos."""
 
-    def __init__(self, nombre, respuestas=None, agotado=False):
+    def __init__(self, nombre, respuestas=None, agotado=False, saturado_veces=0):
         self.nombre, self.modelo = nombre, f"{nombre}-test"
         self.respuestas = list(respuestas or [])
-        self.agotado = agotado
+        self.agotado = agotado                # falla permanente (cupo diario)
+        self.saturado_veces = saturado_veces  # cantidad de fallas pasajeras (503) antes de responder
         self.mensajes = []
 
     def generar(self, sistema, mensaje):
         self.mensajes.append(mensaje)
         if self.agotado:
-            raise ProveedorNoDisponible("429 cupo agotado")
+            raise ProveedorNoDisponible("429 cupo diario agotado", permanente=True)
+        if self.saturado_veces > 0:
+            self.saturado_veces -= 1
+            raise ProveedorNoDisponible("503 saturado", espera=1.0)
         return self.respuestas.pop(0)
 
 
@@ -42,8 +46,33 @@ class TestTextToSQL(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def cliente(self, *proveedores, usar_cache=True):
-        return ClienteLLM(proveedores, ruta_cache=self.cache, usar_cache=usar_cache, avisar=False)
+    def cliente(self, *proveedores, usar_cache=True, reintentos=3):
+        self.esperas = []
+        return ClienteLLM(proveedores, ruta_cache=self.cache, usar_cache=usar_cache, avisar=False,
+                          reintentos=reintentos, dormir=self.esperas.append)
+
+    def test_reintenta_error_pasajero_sin_cambiar_de_proveedor(self):
+        gemini = Falso("gemini", ["ok"], saturado_veces=2)
+        groq = Falso("groq", ["no debería usarse"])
+        r = self.cliente(gemini, groq, usar_cache=False).generar("s", "m")
+        self.assertEqual(r.proveedor, "gemini")
+        self.assertEqual(len(self.esperas), 2)
+        self.assertEqual(groq.mensajes, [])
+
+    def test_error_pasajero_persistente_usa_respaldo_solo_para_ese_pedido(self):
+        gemini = Falso("gemini", ["segundo pedido"], saturado_veces=3)
+        groq = Falso("groq", ["primer pedido"])
+        cliente = self.cliente(gemini, groq, usar_cache=False, reintentos=2)
+        self.assertEqual(cliente.generar("s", "m1").proveedor, "groq")
+        self.assertEqual(cliente.generar("s", "m2").proveedor, "gemini", "Gemini vuelve a probarse en el pedido siguiente")
+
+    def test_lee_la_espera_sugerida(self):
+        from src.e4.llm import _es_cupo_diario, _espera_sugerida
+        self.assertAlmostEqual(_espera_sugerida("Please try again in 1.98s. Need more"), 1.98)
+        self.assertAlmostEqual(_espera_sugerida("try again in 450ms"), 0.45)
+        self.assertAlmostEqual(_espera_sugerida("{'retryDelay': '27s'}"), 27.0)
+        self.assertTrue(_es_cupo_diario("tokens per day (TPD): Limit 200000"))
+        self.assertFalse(_es_cupo_diario("tokens per minute (TPM): Limit 8000"))
 
     def test_respaldo_cuando_gemini_agota_cupo(self):
         gemini = Falso("gemini", agotado=True)
@@ -107,3 +136,68 @@ class TestTextToSQL(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestComparacion(unittest.TestCase):
+    def test_columnas_y_filas_en_otro_orden(self):
+        from src.e4.evaluar import comparar_resultados
+        ref = [("AMBA", 10), ("NEA", 2)]
+        self.assertEqual(comparar_resultados(ref, [(2, "NEA"), (10, "AMBA")]), (True, True))
+
+    def test_columnas_de_mas_es_flexible(self):
+        from src.e4.evaluar import comparar_resultados
+        self.assertEqual(comparar_resultados([("NEA", 2)], [("x1", "NEA", 2)]), (True, False))
+
+    def test_redondeo_y_tipos(self):
+        from src.e4.evaluar import comparar_resultados
+        self.assertEqual(comparar_resultados([(1.74361,)], [(1.74,)]), (True, True))
+        self.assertEqual(comparar_resultados([(4273,)], [(4273.0,)]), (True, True))
+
+    def test_orden_importa_solo_si_se_pide(self):
+        from src.e4.evaluar import comparar_resultados
+        ref, pred = [("a", 3), ("b", 2)], [("b", 2), ("a", 3)]
+        self.assertTrue(comparar_resultados(ref, pred)[0])
+        self.assertFalse(comparar_resultados(ref, pred, ordenado=True)[0])
+
+    def test_distinto_resultado(self):
+        from src.e4.evaluar import comparar_resultados
+        self.assertFalse(comparar_resultados([("NEA", 2)], [("NEA", 3)])[0])
+        self.assertFalse(comparar_resultados([("NEA", 2)], [("NEA", 2), ("AMBA", 1)])[0])
+        self.assertFalse(comparar_resultados([("NEA", 2)], [(2,)])[0])
+
+    def test_conjunto_de_preguntas_bien_formado(self):
+        from src.e4.evaluar import cargar_preguntas
+        from src.e4.text_to_sql import EJEMPLOS
+        preguntas = cargar_preguntas()
+        self.assertGreaterEqual(len(preguntas), 15)
+        self.assertEqual(len({p["id"] for p in preguntas}), len(preguntas))
+        ejemplos = {p for p, _ in EJEMPLOS}
+        self.assertFalse(ejemplos & {p["pregunta"] for p in preguntas}, "las preguntas de evaluación no pueden ser ejemplos del prompt")
+
+
+class TestContrato(unittest.TestCase):
+    def test_lee_glosario_convenciones_y_diccionario(self):
+        from src.e4.contrato import leer_contrato
+        c = leer_contrato()
+        terminos = {t for t, _, _ in c.glosario}
+        self.assertIn("`SIN_DATO`", terminos)
+        self.assertIn("Republicación", terminos)
+        self.assertTrue(any("Este mes" in x for x in c.convenciones))
+        self.assertIn("razon_social", c.tablas["dim_inmobiliaria"].columnas)
+        self.assertTrue(c.tablas["fact_par_candidato"].descripcion)
+
+    def test_el_prompt_incluye_el_contrato(self):
+        texto = describir_esquema(base_chica())
+        self.assertIn("Código de la fuente", texto)  # significado de dim_fuente.id_fuente, tomado del contrato
+        self.assertIn("GLOSARIO DEL NEGOCIO", texto)
+        self.assertIn("CONVENCIONES", texto)
+
+
+class TestSubconjunto(unittest.TestCase):
+    def test_listado_parcial(self):
+        from src.e4.evaluar import es_subconjunto
+        ref = [("A",), ("B",), ("C",)]
+        self.assertTrue(es_subconjunto(ref, [("A", 1), ("C", 2)]))
+        self.assertFalse(es_subconjunto(ref, [("A",), ("Z",)]))
+        self.assertFalse(es_subconjunto(ref, []))
+        self.assertTrue(es_subconjunto([], []))

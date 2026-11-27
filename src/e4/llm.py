@@ -1,8 +1,12 @@
 """Cliente LLM de la E4 con respaldo automático.
 
-Orden por defecto: Gemini (Google AI Studio, plan gratis) y, si no responde porque se
-agotó el cupo, el servicio está saturado o falta la clave, un proveedor compatible con la
-API de OpenAI: Groq (gratis) o xAI/Grok (pago), según `LLM_RESPALDO` en `.env`.
+Orden por defecto: Gemini (Google AI Studio, plan gratis) y, si no responde, un proveedor
+compatible con la API de OpenAI: Groq (gratis) o xAI/Grok (pago), según `LLM_RESPALDO` en `.env`.
+
+- Errores pasajeros (servicio saturado, límite por minuto): se reintenta el mismo proveedor
+  esperando lo que indique el servicio; si sigue fallando, ese pedido pasa al siguiente.
+- Errores permanentes (falta la clave, cupo diario agotado): el proveedor se descarta para
+  el resto de la sesión.
 
 Las respuestas se guardan en `artifacts/e4_cache/llm_cache.json`: repetir la misma
 pregunta no gasta cupo.
@@ -13,6 +17,8 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
+import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -33,7 +39,31 @@ PRESETS_COMPATIBLES: Dict[str, tuple] = {
 
 
 class ProveedorNoDisponible(Exception):
-    """El proveedor no puede responder ahora: sin clave, cupo agotado o servicio saturado."""
+    """El proveedor no puede responder ahora.
+
+    - `permanente=True`: no tiene sentido reintentar en esta sesión (falta la clave o se agotó el cupo diario).
+    - `permanente=False`: es pasajero (servicio saturado o límite por minuto); `espera` sugiere cuántos segundos aguardar.
+    """
+
+    def __init__(self, mensaje: str, permanente: bool = False, espera: Optional[float] = None):
+        super().__init__(mensaje)
+        self.permanente = permanente
+        self.espera = espera
+
+
+def _espera_sugerida(texto: str) -> Optional[float]:
+    """Lee 'try again in 1.98s', 'retry in 20s' o 'retryDelay': '20s' del mensaje de error."""
+    m = re.search(r"(?:try again|retry) in ([\d.]+)\s*(ms|s)\b|retryDelay['\"]?:\s*['\"]([\d.]+)s", texto, re.IGNORECASE)
+    if not m:
+        return None
+    if m.group(3):
+        return float(m.group(3))
+    valor = float(m.group(1))
+    return valor / 1000 if m.group(2) == "ms" else valor
+
+
+def _es_cupo_diario(texto: str) -> bool:
+    return bool(re.search(r"per ?day|PerDay|\(TPD\)|\(RPD\)", texto, re.IGNORECASE))
 
 
 @dataclass
@@ -76,7 +106,7 @@ class ProveedorGemini:
 
     def generar(self, sistema: str, mensaje: str) -> str:
         if not self.api_key:
-            raise ProveedorNoDisponible("falta GEMINI_API_KEY en .env")
+            raise ProveedorNoDisponible("falta GEMINI_API_KEY en .env", permanente=True)
         from google import genai
         from google.genai import errors, types
 
@@ -90,7 +120,11 @@ class ProveedorGemini:
             )
         except errors.APIError as e:
             if e.code in CODIGOS_RESPALDO:
-                raise ProveedorNoDisponible(f"Gemini respondió {e.code} (cupo agotado o servicio saturado)") from e
+                texto = str(e)
+                diario = e.code == 429 and _es_cupo_diario(texto)
+                motivo = "cupo diario agotado" if diario else ("límite por minuto" if e.code == 429 else "servicio saturado")
+                raise ProveedorNoDisponible(f"Gemini respondió {e.code} ({motivo})", permanente=diario,
+                                            espera=_espera_sugerida(texto)) from e
             raise
         return r.text or ""
 
@@ -113,7 +147,7 @@ class ProveedorCompatibleOpenAI:
 
     def generar(self, sistema: str, mensaje: str) -> str:
         if not self.api_key:
-            raise ProveedorNoDisponible(f"falta {self.var_clave} en .env")
+            raise ProveedorNoDisponible(f"falta {self.var_clave} en .env", permanente=True)
         cuerpo = json.dumps({
             "model": self.modelo,
             "temperature": 0,
@@ -134,7 +168,9 @@ class ProveedorCompatibleOpenAI:
         except urllib.error.HTTPError as e:
             detalle = e.read().decode("utf-8", errors="replace")[:300]
             if e.code in CODIGOS_RESPALDO:
-                raise ProveedorNoDisponible(f"{self.nombre} respondió {e.code}: {detalle}") from e
+                diario = e.code == 429 and _es_cupo_diario(detalle)
+                raise ProveedorNoDisponible(f"{self.nombre} respondió {e.code}: {detalle[:160]}", permanente=diario,
+                                            espera=_espera_sugerida(detalle)) from e
             raise RuntimeError(f"{self.nombre} respondió {e.code}: {detalle}") from e
         except urllib.error.URLError as e:
             raise ProveedorNoDisponible(f"{self.nombre} no responde: {e.reason}") from e
@@ -152,12 +188,16 @@ class ClienteLLM:
     """Prueba los proveedores en orden y guarda las respuestas en caché."""
 
     def __init__(self, proveedores: Optional[Iterable[Proveedor]] = None,
-                 ruta_cache: Optional[Path] = None, usar_cache: bool = True, avisar: bool = True):
+                 ruta_cache: Optional[Path] = None, usar_cache: bool = True, avisar: bool = True,
+                 reintentos: int = 3, espera_maxima: float = 60.0, dormir=time.sleep):
         self.proveedores = list(proveedores) if proveedores is not None else proveedores_por_defecto()
+        self.reintentos = reintentos          # reintentos por proveedor ante errores pasajeros
+        self.espera_maxima = espera_maxima    # tope de segundos de espera entre reintentos
+        self._dormir = dormir
         self.ruta_cache = Path(ruta_cache or get_project_root() / "artifacts" / "e4_cache" / "llm_cache.json")
         self.usar_cache = usar_cache
         self.avisar = avisar
-        self.no_disponibles: Dict[str, str] = {}  # proveedor -> motivo; no se reintenta en esta sesión
+        self.no_disponibles: Dict[str, str] = {}  # solo fallas permanentes: no se reintenta en esta sesión
         self._cache = self._leer_cache() if usar_cache else {}
 
     def _leer_cache(self) -> Dict[str, dict]:
@@ -181,21 +221,37 @@ class ClienteLLM:
             c = self._cache[clave]
             return Respuesta(c["texto"], c["proveedor"], c["modelo"], desde_cache=True)
 
+        fallas: Dict[str, str] = {}
         for p in self.proveedores:
             if p.nombre in self.no_disponibles:
+                fallas[p.nombre] = self.no_disponibles[p.nombre]
                 continue
-            try:
-                texto = p.generar(sistema, mensaje)
-            except ProveedorNoDisponible as e:
-                self.no_disponibles[p.nombre] = str(e)
-                if self.avisar:
-                    print(f"[LLM] {p.nombre} no disponible ({e}); se pasa al siguiente proveedor.")
-                continue
-            respuesta = Respuesta(texto, p.nombre, p.modelo)
-            if self.usar_cache:
-                self._cache[clave] = {"texto": texto, "proveedor": p.nombre, "modelo": p.modelo}
-                self._guardar_cache()
-            return respuesta
+            for intento in range(self.reintentos + 1):
+                try:
+                    texto = p.generar(sistema, mensaje)
+                except ProveedorNoDisponible as e:
+                    fallas[p.nombre] = str(e)
+                    if e.permanente:
+                        # Sin clave o sin cupo diario: no se vuelve a probar en esta sesión.
+                        self.no_disponibles[p.nombre] = str(e)
+                        self._avisar(f"{p.nombre} no disponible en esta sesión ({e}).")
+                        break
+                    if intento == self.reintentos:
+                        self._avisar(f"{p.nombre} sigue sin responder ({e}); se usa el siguiente proveedor para este pedido.")
+                        break
+                    espera = min(e.espera if e.espera is not None else 2.0 * 2 ** intento, self.espera_maxima) + 0.5
+                    self._avisar(f"{p.nombre}: {e}. Reintento en {espera:.0f} s.")
+                    self._dormir(espera)
+                    continue
+                respuesta = Respuesta(texto, p.nombre, p.modelo)
+                if self.usar_cache:
+                    self._cache[clave] = {"texto": texto, "proveedor": p.nombre, "modelo": p.modelo}
+                    self._guardar_cache()
+                return respuesta
 
-        motivos = "; ".join(f"{n}: {m}" for n, m in self.no_disponibles.items())
+        motivos = "; ".join(f"{n}: {m}" for n, m in fallas.items())
         raise ProveedorNoDisponible(f"Ningún proveedor disponible ({motivos})")
+
+    def _avisar(self, texto: str) -> None:
+        if self.avisar:
+            print(f"[LLM] {texto}")

@@ -35,8 +35,8 @@ Reglas:
 - Respondé solo con la consulta dentro de un bloque ```sql ... ```, sin explicación.
 - Una sola sentencia SELECT (se permite WITH). Nunca INSERT, UPDATE, DELETE, CREATE, DROP, ATTACH, COPY, PRAGMA ni SET.
 - Usá solo las tablas y columnas del esquema. Uní los hechos con las dimensiones por las relaciones indicadas.
-- Las fechas de los hechos son claves AAAAMMDD hacia dim_fecha.id_fecha; para meses usá dim_fecha.anio_mes ('AAAA-MM').
-- Para nombres de lugares o inmobiliarias usá ILIKE con comodines, porque la escritura puede variar.
+- Respetá el GLOSARIO DEL NEGOCIO y las CONVENCIONES del contrato de datos: definen qué significa cada término
+  (por ejemplo, SIN_DATO, "este mes" o "necesita revisión humana") y cómo se consulta.
 - En listados, limitá a 50 filas salvo que la pregunta pida otra cantidad. Ordená de forma que la respuesta sea clara.
 - Si la pregunta no se puede responder con estos datos, respondé exactamente {NO_RESPONDIBLE}."""
 
