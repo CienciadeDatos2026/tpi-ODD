@@ -52,7 +52,11 @@ DESCRIPCIONES_TEXTO = {
     "desc_repeticiones_max": "Avisos publicados hasta la fecha del par con exactamente la misma descripción "
                              "(la más repetida de las dos).",
     "desc_largo_min": "Largo en caracteres de la descripción más corta.",
+    "sim_desc_emb": "Parecido de significado entre descripciones según un modelo de embeddings (-1 a 1).",
+    "sim_titulo_emb": "Parecido de significado entre títulos según el mismo modelo.",
 }
+# Grupos que `variables_de_textos` no calcula: el primero consulta la base y el segundo necesita el modelo.
+GRUPOS_APARTE = ("texto_generica", "texto_embeddings")
 
 _ORDINALES = {"primer": "1", "segundo": "2", "tercer": "3", "cuarto": "4", "quinto": "5", "sexto": "6",
               "septimo": "7", "octavo": "8", "noveno": "9", "decimo": "10"}
@@ -186,7 +190,7 @@ def variables_de_textos(textos: pd.DataFrame, tfidf: dict[str, TfidfVectorizer])
         out[columna] = np.where((a != "") & (b != ""), similitud, np.nan)
     filas = [comparar(f"{r.titulo_a} {r.descripcion_a}", f"{r.titulo_b} {r.descripcion_b}") for r in textos.itertuples()]
     out = out.join(pd.DataFrame(filas, index=textos.index))
-    return out[[c for g, cols in GRUPOS_TEXTO.items() if g != "texto_generica" for c in cols["num"]]]
+    return out[[c for g, cols in GRUPOS_TEXTO.items() if g not in GRUPOS_APARTE for c in cols["num"]]]
 
 
 def variables_de_texto_generico(id_pares: list[str], gold: Path | None = None) -> pd.DataFrame:
@@ -231,7 +235,10 @@ def variables_de_texto_generico(id_pares: list[str], gold: Path | None = None) -
 
 def construir_features_texto(id_pares: list[str], gold: Path | None = None, n_corpus: int = 60_000,
                              min_df: int = 3) -> pd.DataFrame:
-    """Variables de texto de los pares pedidos, en el mismo orden. Una fila por `id_par`."""
+    """Variables de texto de los pares pedidos, en el mismo orden. Una fila por `id_par`.
+
+    No incluye los embeddings (`src/nlp/embeddings.py`), que necesitan descargar un modelo.
+    """
     textos = textos_de_pares(id_pares, gold)
     avisos = set(textos["surrogate_aviso_a"]) | set(textos["surrogate_aviso_b"])
     tfidf = ajustar_tfidf(corpus_catalogo(gold, excluir=avisos, n=n_corpus), min_df=min_df)

@@ -1,6 +1,6 @@
 """Experimentos de la entrega 3: cuánto aporta el texto.
 
-Las hipótesis de T00 a T07 se escribieron antes de correrlos; T08 y T09 se agregaron después (ver sus
+Las hipótesis de T00 a T07 se escribieron antes de correrlos; T08 a T11 se agregaron después (ver sus
 comentarios). Mismos pares, mismas particiones y misma validación que en E2. `T00` es el modelo sin nada de
 texto y `T01` es el modelo final de E2 (E11), que ya compara las letras de los títulos.
 """
@@ -43,4 +43,13 @@ EXPERIMENTOS_TEXTO = [
     Experimento("T09", "Con la misma familia, sin nada de texto la regresión logística rinde parecido que con él.",
                 "logistica", TODOS, cambio="T07 sin ninguna variable de texto", referencia="T07",
                 excluir=SIN_TITULO, indicadores_faltantes=True, log=True),
+    # T10 y T11: hipótesis escritas antes de correrlos, ya conocidos los resultados de T00 a T09.
+    Experimento("T10", "Comparar significados con embeddings reconoce descripciones reescritas y mejora al modelo "
+                       "de E2.",
+                "boosting", TODOS + ["texto_embeddings"], cambio="Sumar parecido por embeddings", referencia="T01",
+                imputar=False),
+    Experimento("T11", "Con TF-IDF y pistas ya en el modelo, los embeddings todavía aportan señal nueva.",
+                "logistica", TODOS + TEXTO + ["texto_generica", "texto_embeddings"],
+                cambio="Sumar embeddings al modelo propuesto", referencia="T08", indicadores_faltantes=True,
+                log=True),
 ]

@@ -13,6 +13,7 @@ import pandas as pd
 
 from src.ml.features import GRUPOS_TEXTO
 from src.ml.modelado import umbral_elegido_aparte
+from src.nlp.embeddings import MAX_TRAMOS, PALABRAS_POR_TRAMO, tramos, variables_de_embeddings
 from src.nlp.privacidad import enmascarar
 from src.nlp.variables import comparar, construir_features_texto, pistas
 
@@ -110,13 +111,47 @@ class VariablesTests(unittest.TestCase):
             con.close()
             v = construir_features_texto(["p2", "p1", "p3", "p4"], gold=gold, min_df=1)
         self.assertEqual(list(v.index), ["p2", "p1", "p3", "p4"])
-        self.assertEqual(list(v.columns), [c for g in GRUPOS_TEXTO.values() for c in g["num"]])
+        self.assertEqual(list(v.columns), [c for g, cols in GRUPOS_TEXTO.items() if g != "texto_embeddings"
+                                           for c in cols["num"]])
         # Solo cambia el teléfono: una vez oculto, las descripciones son idénticas.
         self.assertEqual(v.loc["p1", "desc_identica"], 1.0)
         self.assertTrue(np.isnan(v.loc["p2", "sim_desc_tfidf"]))   # un aviso sin descripción: sin dato, no 0
         self.assertEqual(v.loc["p3", "desc_repeticiones_max"], 2.0)
         # "casa quinta con parque" vuelve a aparecer en junio, después de la fecha del par p4 (15/01): no cuenta.
         self.assertEqual(v.loc["p4", "desc_repeticiones_max"], 1.0)
+
+
+class EmbeddingsTests(unittest.TestCase):
+    """Con un codificador de mentira: no descarga ni carga ningún modelo."""
+
+    def setUp(self):
+        self.recibidos = []
+
+        def codificar(textos):
+            self.recibidos.extend(textos)
+            return np.array([[t.count("casa"), t.count("lote"), 0.001] for t in textos], dtype=float)
+
+        self.codificar = codificar
+
+    def test_parte_los_textos_largos_en_tramos(self):
+        largo = " ".join(["casa"] * (PALABRAS_POR_TRAMO * (MAX_TRAMOS + 2)))
+        self.assertEqual(len(tramos(largo)), MAX_TRAMOS)
+        self.assertEqual(max(len(t.split()) for t in tramos(largo)), PALABRAS_POR_TRAMO)
+        self.assertEqual(tramos("   "), [])
+
+    def test_parecido_por_par_y_faltantes(self):
+        textos = pd.DataFrame({"descripcion_a": ["casa amplia", "casa amplia", ""],
+                               "descripcion_b": ["casa amplia", "lote baldio", "lote baldio"],
+                               "titulo_a": ["casa", "casa", "casa"], "titulo_b": ["casa", "", "lote"]},
+                              index=["p1", "p2", "p3"])
+        v = variables_de_embeddings(textos, self.codificar)
+        self.assertEqual(list(v.index), ["p1", "p2", "p3"])
+        self.assertEqual(list(v.columns), GRUPOS_TEXTO["texto_embeddings"]["num"])
+        self.assertAlmostEqual(v.loc["p1", "sim_desc_emb"], 1.0)
+        self.assertLess(v.loc["p2", "sim_desc_emb"], 0.1)
+        self.assertTrue(np.isnan(v.loc["p3", "sim_desc_emb"]))
+        self.assertTrue(np.isnan(v.loc["p2", "sim_titulo_emb"]))
+        self.assertNotIn("", self.recibidos)
 
 
 class UmbralAparteTests(unittest.TestCase):

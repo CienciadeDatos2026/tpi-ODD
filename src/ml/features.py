@@ -75,6 +75,10 @@ GRUPOS_TEXTO: dict[str, dict[str, list[str]]] = {
         "num": ["desc_repeticiones_max", "desc_largo_min"],
         "cat": [],
     },
+    "texto_embeddings": {  # las calcula `src/nlp/embeddings.py`
+        "num": ["sim_desc_emb", "sim_titulo_emb"],
+        "cat": [],
+    },
 }
 
 DESCRIPCIONES = {
