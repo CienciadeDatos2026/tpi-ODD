@@ -1,14 +1,45 @@
-"""Pruebas de métricas, grupos de validación y modelos de la entrega 2 (con datos sintéticos).
+"""Pruebas de variables, métricas, grupos de validación y modelos de la entrega 2 (con datos sintéticos).
 
 Ejecutar:  python -m unittest tests.test_e2_modelado -v
 """
+import tempfile
 import unittest
+from pathlib import Path
 
+import duckdb
 import numpy as np
 import pandas as pd
 
-from src.ml.features import GRUPOS_FEATURES, columnas_de
+from src.ml.features import GRUPOS_FEATURES, columnas_de, construir_features
 from src.ml.modelado import (Experimento, evaluar_experimento, grupos_de_pares, metricas, tabla_umbrales, veredicto)
+
+
+def gold_sintetico(carpeta: Path, baja_a: str | None, baja_b: str | None) -> None:
+    """Gold mínimo con un par: A se publica el 01/01 y B el 01/03 (la fecha del par)."""
+    def valor(fecha: str | None) -> str:
+        return f"DATE '{fecha}'" if fecha else "CAST(NULL AS DATE)"
+
+    con = duckdb.connect()
+    avisos = " UNION ALL ".join(
+        f"""SELECT '{aviso}' AS surrogate_aviso_id, 'I1' AS id_inmobiliaria, 'departamento' AS tipo_propiedad,
+            'venta' AS tipo_operacion, 100000.0 AS precio_usd_normalizado, 50.0 AS superficie_total_m2,
+            45.0 AS superficie_cubierta_m2, 2 AS ambientes, 1 AS dormitorios, -34.6 AS latitud,
+            'Palermo' AS barrio_norm, 'bloque' AS id_bloque_espacial, 'grupo' AS id_grupo_propiedad,
+            DATE '{alta}' AS fecha_alta, {valor(baja)} AS fecha_baja"""
+        for aviso, alta, baja in (("a", "2026-01-01", baja_a), ("b", "2026-03-01", baja_b)))
+    tablas = {
+        "avisos_unificados": avisos,
+        "pares_candidatos": """SELECT 'p' AS id_par, 'a' AS surrogate_aviso_a, 'b' AS surrogate_aviso_b,
+            'catalogo' AS fuente_a, 'catalogo' AS fuente_b, FALSE AS es_cruce_interfuente,
+            TRUE AS misma_inmobiliaria_flag, 0.0 AS distancia_metros, 0.0 AS ratio_dif_precio,
+            0.0 AS ratio_dif_superficie, 0 AS dif_ambientes, 1.0 AS similitud_titulo_jaccard,
+            FALSE AS es_terreno_lote_flag""",
+        "eventos_republicacion": """SELECT 'r' AS id_republicacion, 'I1' AS id_inmobiliaria,
+            DATE '2026-02-01' AS fecha_alta_nuevo""",
+    }
+    for nombre, consulta in tablas.items():
+        con.execute(f"COPY ({consulta}) TO '{(carpeta / f'{nombre}.parquet').as_posix()}' (FORMAT PARQUET)")
+    con.close()
 
 
 def pares_sinteticos(n: int = 120, semilla: int = 0) -> tuple[pd.DataFrame, np.ndarray]:
@@ -32,6 +63,14 @@ def pares_sinteticos(n: int = 120, semilla: int = 0) -> tuple[pd.DataFrame, np.n
 
 
 class ModeladoTests(unittest.TestCase):
+    def test_las_variables_no_cambian_con_bajas_posteriores_a_la_fecha_del_par(self):
+        resultados = []
+        for baja_a, baja_b in ((None, None), ("2026-03-15", "2026-06-01")):
+            with tempfile.TemporaryDirectory() as carpeta:
+                gold_sintetico(Path(carpeta), baja_a, baja_b)
+                resultados.append(construir_features(["p"], gold=Path(carpeta)))
+        pd.testing.assert_frame_equal(resultados[0], resultados[1])
+
     def test_grupos_unen_pares_con_el_mismo_grupo_de_propiedad(self):
         feat, _ = pares_sinteticos(10)
         feat.loc["p0", "grupo_a"] = "comun"

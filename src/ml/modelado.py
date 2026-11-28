@@ -45,6 +45,7 @@ class Experimento:
     indicadores_faltantes: bool = False
     log: bool = False
     winsor: bool = False
+    excluir: tuple[str, ...] = ()  # columnas sueltas que se sacan de los grupos elegidos
     extra: dict = field(default_factory=dict)
 
 
@@ -162,7 +163,8 @@ def evaluar_experimento(exp: Experimento, feat: pd.DataFrame, y, w, grupos, repe
                         k: int = 5, umbral: float = 0.5, semilla: int = 0) -> tuple[dict, pd.Series]:
     """Validación cruzada por grupos repetida. Devuelve métricas (media y desvío) y la predicción fuera de muestra."""
     num, cat = columnas_de(exp.grupos)
-    num = [c for c in num if feat[c].notna().any()]
+    num = [c for c in num if c not in exp.excluir and feat[c].notna().any()]
+    cat = [c for c in cat if c not in exp.excluir]
     X = preparar_matriz(feat, num, cat)
     y = np.asarray(y).astype(int)
     w = np.asarray(w, dtype=float)
@@ -171,9 +173,12 @@ def evaluar_experimento(exp: Experimento, feat: pd.DataFrame, y, w, grupos, repe
     for r in range(repeticiones):
         cv = StratifiedGroupKFold(n_splits=k, shuffle=True, random_state=semilla + r)
         for tr, te in cv.split(X, y, grupos):
-            modelo = armar_pipeline(exp, num, cat)
-            modelo.fit(X.iloc[tr], y[tr])
-            oof[r, te] = modelo.predict_proba(X.iloc[te])[:, 1]
+            # Una columna sin dos valores distintos en el entrenamiento (pistas de texto muy raras) no se
+            # puede aprender y hace fallar al boosting: se deja afuera solo en esa partición.
+            usar = [c for c in num if X[c].iloc[tr].nunique() >= 2]
+            modelo = armar_pipeline(exp, usar, cat)
+            modelo.fit(X.iloc[tr][usar + cat], y[tr])
+            oof[r, te] = modelo.predict_proba(X.iloc[te][usar + cat])[:, 1]
         por_repeticion.append(metricas(y, oof[r], w, umbral=umbral))
     tabla = pd.DataFrame(por_repeticion)
     resumen = {f"{c}_media": float(tabla[c].mean()) for c in tabla.columns if c not in ("n", "positivos")}
@@ -191,6 +196,33 @@ def veredicto(delta_ap: float) -> str:
     if delta_ap < -TOLERANCIA_AP:
         return "empeora"
     return "sin_cambio_apreciable"
+
+
+def umbral_elegido_aparte(y, p, w, grupos, precision_objetivo: float = 0.95, minimo_pares: int = 5,
+                          repeticiones: int = 20, k: int = 5, semilla: int = 100) -> dict:
+    """Rendimiento cuando el umbral de cada par se elige mirando solo los pares de las otras particiones.
+
+    En cada partición se toma el umbral más bajo que alcanza la precisión pedida en el resto (con al menos
+    `minimo_pares` marcados) y se aplica a la partición apartada; si ninguno la alcanza, no se marca nada.
+    Devuelve promedios entre repeticiones. Es una aproximación: `p` ya viene calculada (fuera de muestra) y
+    el modelo y sus variables siguen elegidos con estos mismos datos.
+    """
+    y, p, w = np.asarray(y).astype(int), np.asarray(p, float), np.asarray(w, float)
+    grilla = np.round(np.arange(0.05, 1.0, 0.01), 2)
+    filas = []
+    for r in range(repeticiones):
+        marcado = np.zeros(len(y), bool)
+        cv = StratifiedGroupKFold(n_splits=k, shuffle=True, random_state=semilla + r)
+        for tr, te in cv.split(p, y, grupos):
+            umbral = next((u for u in grilla if (p[tr] >= u).sum() >= minimo_pares
+                           and y[tr][p[tr] >= u].mean() >= precision_objetivo), np.inf)
+            marcado[te] = p[te] >= umbral
+        tp, fp = marcado & (y == 1), marcado & (y == 0)
+        filas.append({"precision": tp.sum() / marcado.sum() if marcado.any() else np.nan,
+                      "recall": tp.sum() / (y == 1).sum(),
+                      "duplicados_encontrados": tp.sum(), "falsos_positivos": fp.sum(),
+                      "precision_pond": w[tp].sum() / w[marcado].sum() if marcado.any() else np.nan})
+    return pd.DataFrame(filas).mean().to_dict()
 
 
 def tabla_umbrales(y, p, w, umbrales=None) -> pd.DataFrame:

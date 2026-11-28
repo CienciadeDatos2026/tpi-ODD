@@ -12,6 +12,7 @@ notebooks/
 ├── E2-features-modelos/
 │   └── 04_features_modelos.ipynb
 ├── E3-nlp/
+│   └── 05_texto.ipynb
 ├── E4-text-to-sql-rag/
 └── E5-agentes/
 ```
@@ -31,6 +32,6 @@ Antes de ejecutar desde una copia nueva, generar los datos locales:
 .\.venv\Scripts\python.exe scripts/execute_notebooks.py
 ```
 
-Los notebooks guardan sus resultados de ejecución y reutilizan los Parquet disponibles. Bronze permite regenerarlos explícitamente con `REGENERAR_BRONZE = True`; con nuevos originales, volver a ejecutar las capas y el perfil. Los notebooks E2–E5 se incorporarán cuando se implemente cada etapa.
+Los notebooks guardan sus resultados de ejecución y reutilizan los Parquet disponibles. Bronze permite regenerarlos explícitamente con `REGENERAR_BRONZE = True`; con nuevos originales, volver a ejecutar las capas y el perfil. Los notebooks E4–E5 se incorporarán cuando se implemente cada etapa.
 
 El [análisis E1](../docs/E1-ingenieria-datos/analisis-fuentes.md) contiene las métricas completas. Los datasets, los temporales y los reportes JSON quedan fuera de Git; el código, la documentación y los notebooks se versionan.

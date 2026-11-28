@@ -4,7 +4,9 @@ Reglas para no hacer trampa:
 - Solo se usa lo que se sabe cuando entra el aviso nuevo. Los agregados (volumen de la inmobiliaria,
   republicaciones previas, densidad de la zona, cantidad de candidatos) se calculan "a la fecha" del
   alta más reciente del par; nunca miran hacia adelante.
-- No se usan etiquetas, revisiones humanas, reclamos ni nada posterior al alta.
+- No se usan etiquetas, revisiones humanas, reclamos ni nada posterior al alta. De `fecha_baja` solo
+  se puede preguntar si el aviso seguía vigente a la fecha del par: cuánto duró después es futuro
+  (por eso se quitó `dias_solape`).
 - `score_similitud_global`, `peso_evidencia` y `zona_decision` NO son variables: el puntaje es una
   fórmula a mano de las mismas columnas y es la línea base. Se deja afuera para que los modelos
   aprendan de las columnas y se puedan comparar contra él.
@@ -34,7 +36,7 @@ GRUPOS_FEATURES: dict[str, dict[str, list[str]]] = {
     },
     "pares_nuevas": {
         "num": ["dif_dormitorios", "ratio_dif_sup_cubierta", "distancia_cero",
-                "dias_entre_altas", "dias_solape", "precio_log"],
+                "dias_entre_altas", "precio_log"],
         "cat": ["par_fuentes", "tipo_propiedad"],
     },
     "faltantes": {
@@ -52,6 +54,33 @@ GRUPOS_FEATURES: dict[str, dict[str, list[str]]] = {
     },
 }
 
+# Variables de texto (entrega 3). Las calcula `src/nlp/variables.py`; van aparte para que E2 siga igual.
+GRUPOS_TEXTO: dict[str, dict[str, list[str]]] = {
+    "texto_basico": {
+        "num": ["desc_identica", "desc_ratio_largo"],
+        "cat": [],
+    },
+    "texto_tfidf": {
+        "num": ["sim_desc_tfidf", "sim_titulo_tfidf"],
+        "cat": [],
+    },
+    "texto_pistas": {
+        "num": ["txt_piso_difiere", "txt_unidad_difiere", "txt_lote_difiere", "txt_manzana_difiere",
+                "txt_orientacion_difiere", "txt_cochera_difiere", "txt_ambientes_difiere",
+                "txt_dormitorios_difiere", "txt_codigo_difiere", "txt_superficies_dif", "txt_numeros_jaccard",
+                "txt_n_difieren", "txt_n_coinciden"],
+        "cat": [],
+    },
+    "texto_generica": {
+        "num": ["desc_repeticiones_max", "desc_largo_min"],
+        "cat": [],
+    },
+    "texto_embeddings": {  # las calcula `src/nlp/embeddings.py`
+        "num": ["sim_desc_emb", "sim_titulo_emb"],
+        "cat": [],
+    },
+}
+
 DESCRIPCIONES = {
     "es_cruce_interfuente": "1 si los avisos vienen de fuentes distintas (catálogo, feed, red NEA).",
     "misma_inmobiliaria": "1 si los publica la misma inmobiliaria (vacío si alguno no la informa).",
@@ -65,7 +94,6 @@ DESCRIPCIONES = {
     "ratio_dif_sup_cubierta": "Diferencia relativa de superficie cubierta.",
     "distancia_cero": "1 si la distancia es exactamente 0 (mismo punto).",
     "dias_entre_altas": "Días entre las fechas de publicación de ambos avisos.",
-    "dias_solape": "Días que ambos avisos estuvieron publicados a la vez.",
     "precio_log": "Logaritmo del precio en USD (promedio de ambos avisos).",
     "par_fuentes": "Combinación de fuentes del par (catalogo+feed, red_nea+red_nea, etc.).",
     "tipo_propiedad": "Departamento, casa, terreno, etc.",
@@ -82,12 +110,13 @@ DESCRIPCIONES = {
 }
 
 # Variables con cola larga donde conviene una transformación logarítmica (receta de Galli).
-COLUMNAS_LOG = ["distancia_metros", "dias_entre_altas", "dias_solape", "inm_n_avisos_previos_min",
+COLUMNAS_LOG = ["distancia_metros", "dias_entre_altas", "inm_n_avisos_previos_min",
                 "inm_n_avisos_previos_max", "inm_republ_previas_min", "inm_republ_previas_max",
-                "inm_republ_90d_max", "zona_densidad_bloque", "grado_candidatos_min", "grado_candidatos_max"]
+                "inm_republ_90d_max", "zona_densidad_bloque", "grado_candidatos_min", "grado_candidatos_max",
+                "desc_repeticiones_max", "desc_largo_min"]
 
 # Columnas continuas donde tiene sentido recortar el extremo superior (no las de tipo sí/no).
-COLUMNAS_WINSOR = ["distancia_metros", "ratio_dif_precio", "ratio_dif_sup_cubierta", "dias_entre_altas", "dias_solape",
+COLUMNAS_WINSOR = ["distancia_metros", "ratio_dif_precio", "ratio_dif_sup_cubierta", "dias_entre_altas",
                    "precio_log", "inm_n_avisos_previos_min", "inm_n_avisos_previos_max", "inm_republ_previas_min",
                    "inm_republ_previas_max", "inm_republ_90d_max", "zona_densidad_bloque", "grado_candidatos_min",
                    "grado_candidatos_max"]
@@ -95,9 +124,10 @@ COLUMNAS_WINSOR = ["distancia_metros", "ratio_dif_precio", "ratio_dif_sup_cubier
 
 def columnas_de(grupos: list[str]) -> tuple[list[str], list[str]]:
     num, cat = [], []
+    todos = GRUPOS_FEATURES | GRUPOS_TEXTO
     for g in grupos:
-        num += GRUPOS_FEATURES[g]["num"]
-        cat += GRUPOS_FEATURES[g]["cat"]
+        num += todos[g]["num"]
+        cat += todos[g]["cat"]
     return num, cat
 
 
@@ -204,8 +234,6 @@ def construir_features(id_pares: list[str], gold: Path | None = None) -> pd.Data
                     / nullif(greatest(x.superficie_cubierta_m2, y.superficie_cubierta_m2), 0) END AS ratio_dif_sup_cubierta,
           CASE WHEN b.distancia_metros IS NULL THEN NULL ELSE (b.distancia_metros = 0)::INT END AS distancia_cero,
           abs(date_diff('day', x.fecha_alta, y.fecha_alta))::DOUBLE AS dias_entre_altas,
-          greatest(0, date_diff('day', greatest(x.fecha_alta, y.fecha_alta),
-              least(coalesce(x.fecha_baja, DATE '{FECHA_CORTE}'), coalesce(y.fecha_baja, DATE '{FECHA_CORTE}'))))::DOUBLE AS dias_solape,
           ln(1 + coalesce((x.precio_usd_normalizado + y.precio_usd_normalizado) / 2,
                           x.precio_usd_normalizado, y.precio_usd_normalizado)) AS precio_log,
           (b.fuente_a <= b.fuente_b)::INT AS _orden,
