@@ -1,11 +1,11 @@
 {
-  "n_preguntas": 25,
+  "n_preguntas": 26,
   "exactitud_flexible": 1.0,
-  "exactitud_exacta": 0.96,
-  "correctas_al_primer_intento": 24,
+  "exactitud_exacta": 0.923,
+  "correctas_al_primer_intento": 25,
   "intentos_promedio": 1.04,
   "proveedores": {
-    "gemini/gemini-3.5-flash-lite": 25
+    "gemini/gemini-3.5-flash-lite": 26
   },
   "por_categoria": {
     "gerencia": {
@@ -33,10 +33,10 @@
       "correctas": 4
     },
     "no_respondible": {
-      "n": 2,
-      "correctas": 2
+      "n": 3,
+      "correctas": 3
     }
   },
-  "fecha": "2026-11-28T11:19:25",
+  "fecha": "2026-11-28T12:09:48",
   "proveedor_solicitado": "gemini"
 }

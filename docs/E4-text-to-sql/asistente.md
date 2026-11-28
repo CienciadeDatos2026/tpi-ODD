@@ -12,8 +12,8 @@ Un asistente que responde preguntas en castellano sobre nuestro Gold. La persona
 La consigna permite elegir una de las dos piezas. Elegimos Text-to-SQL por tres razones:
 
 1. **No hay documentos para recuperar.** El RAG de nuestra situación tendría que responder sobre la política de publicación, las sanciones y el derecho a descargo. Esos documentos se anunciaron para antes de E4, pero no están en el paquete de datos: en `data/0-raw` no hay ningún PDF, manual ni protocolo. Inventar una política para tener algo que recuperar daría un asistente que cita reglas falsas.
-2. **El dolor diario del área es con los datos.** Cuatro de las cinco preguntas de la gerencia de la [ficha](../../ficha.md#9-cinco-preguntas-de-la-gerencia) se responden con datos: republicaciones del mes, duplicados activos, contradicciones y avisos para revisar. Hoy cada una necesita que alguien arme la consulta.
-3. **La quinta pregunta se trata con honestidad.** A *"¿Qué dice la política de publicación sobre las sanciones…?"* el asistente responde `NO_RESPONDIBLE`, y lo evaluamos así (G5). Cuando la cátedra publique la política, el RAG se puede sumar como una segunda pieza sin cambiar esta.
+2. **El dolor diario del área es con los datos.** Las cinco preguntas de la gerencia de la [ficha](../../ficha.md#9-cinco-preguntas-de-la-gerencia) se responden con datos: republicaciones del mes, duplicados activos, contradicciones, avisos para revisar e inmobiliarias con riesgo de sanción alto. Hoy cada una necesita que alguien arme la consulta.
+3. **Las preguntas sobre documentos se tratan con honestidad.** A *"¿Qué dice la política de publicación sobre las sanciones…?"* el asistente responde `NO_RESPONDIBLE`, y lo evaluamos así (N3). Cuando la cátedra publique la política, el RAG se puede sumar como una segunda pieza sin cambiar esta.
 
 ## 3. Decisiones
 
@@ -39,9 +39,9 @@ La consigna permite elegir una de las dos piezas. Elegimos Text-to-SQL por tres 
 
 ## 4. Conjunto de prueba
 
-25 preguntas con su SQL de referencia, en [`preguntas_evaluacion.json`](../../src/e4/preguntas_evaluacion.json). Incluyen las **cinco de la gerencia** tal como están en la ficha, más 20 de distinto tipo: simples, uniones de tablas, por fecha, rankings y dos que los datos no responden (teléfono de una inmobiliaria y visitas). Ninguna repite los ejemplos del prompt.
+26 preguntas con su SQL de referencia, en [`preguntas_evaluacion.json`](../../src/e4/preguntas_evaluacion.json). Incluyen las **cinco de la gerencia** tal como están en la ficha, más 21 de distinto tipo: simples, uniones de tablas, por fecha, rankings y tres que los datos no responden (teléfono de una inmobiliaria, visitas y la política de publicación). Ninguna repite los ejemplos del prompt.
 
-**Métrica: exactitud por resultado.** Se ejecutan el SQL generado y el de referencia y se comparan las filas, no el texto. Se redondea a 2 decimales, el orden solo cuenta en los top N y se aceptan columnas de más. En los listados de miles de filas (G3 y G4) se pide que todo lo mostrado esté en la referencia. Antes de evaluar los modelos, se probó el evaluador con un "oráculo" que devuelve el SQL de referencia: obtuvo 25 de 25.
+**Métrica: exactitud por resultado.** Se ejecutan el SQL generado y el de referencia y se comparan las filas, no el texto. Se redondea a 2 decimales, el orden solo cuenta en los top N (las filas empatadas pueden venir en cualquier orden) y se aceptan columnas de más. En los listados de miles de filas (G3 y G4) se pide que todo lo mostrado esté en la referencia. Antes de evaluar los modelos, se probó el evaluador con un "oráculo" que devuelve el SQL de referencia: obtuvo 26 de 26.
 
 ## 5. Resultados
 
@@ -53,8 +53,8 @@ Los resultados pregunta por pregunta (SQL generado, proveedor, intentos y error)
 | Groq `gpt-oss-120b` | Escrito en el código | 20 | 18 (90 %) | 16 (80 %) | 18 |
 | Groq con Gemini primero ² | Contrato | 25 | 25 (100 %) | 22 (88 %) | 25 |
 | Groq `gpt-oss-120b` | Contrato | 25 | 24 (96 %) | 21 (84 %) | 24 |
-| Gemini `gemini-3.5-flash-lite` ³ | Contrato con G2 precisado | 25 | 25 (100 %) | 24 (96 %) | 24 |
-| Groq `gpt-oss-120b` | Contrato con G2 precisado | 25 | 24 (96 %) | 21 (84 %) | 24 |
+| Gemini `gemini-3.5-flash-lite` ³ | Contrato con G2 precisado | 26 | 26 (100 %) | 24 (92 %) | 25 |
+| Groq `gpt-oss-120b` | Contrato con G2 precisado | 26 | 25 (96 %) | 21 (81 %) | 25 |
 
 ¹ Cuatro preguntas las respondió Groq porque Gemini estaba saturado.
 ² Gemini agotó el cupo diario tras la primera pregunta: 24 de 25 las respondió Groq.
@@ -62,7 +62,7 @@ Los resultados pregunta por pregunta (SQL generado, proveedor, intentos y error)
 
 "Exactas" exige además la misma cantidad de columnas. La diferencia con "correctas" son respuestas con columnas de más, por ejemplo el total junto al día pedido.
 
-**Lectura.** El asistente responde bien entre 9 y 10 de cada 10 preguntas de este conjunto. Reconoció siempre las preguntas que no se pueden responder. Solo una vez, en todas las corridas, hizo falta corregir una consulta por error de ejecución (error 4). Con 25 preguntas, cada pregunta vale 4 puntos, así que las diferencias de una pregunta entre corridas son ruido.
+**Lectura.** El asistente responde bien entre 9 y 10 de cada 10 preguntas de este conjunto. Reconoció siempre las preguntas que no se pueden responder. Solo una vez, en todas las corridas, hizo falta corregir una consulta por error de ejecución (error 4). Con 25 o 26 preguntas, cada pregunta vale unos 4 puntos, así que las diferencias de una pregunta entre corridas son ruido.
 
 **Costo.** Usamos los planes gratis, así que el costo real fue 0. Groq informa cuánto habría costado: US$ 0,05 por todas las corridas de noviembre, menos de un décimo de centavo por pregunta.
 
@@ -81,6 +81,6 @@ Los resultados pregunta por pregunta (SQL generado, proveedor, intentos y error)
 ## 7. Límites y próximos pasos
 
 - **Responde sobre lo que hay en Gold.** Si Gold está mal, por ejemplo en los grupos de propiedad heurísticos, la respuesta hereda el error. Por eso se muestra el SQL y se aclara en el glosario que los grupos son preliminares.
-- **25 preguntas armadas por el equipo.** Las preguntas reales del área pueden ser más ambiguas. El paso siguiente es juntar preguntas reales y sumarlas al conjunto.
+- **26 preguntas armadas por el equipo.** Las preguntas reales del área pueden ser más ambiguas. El paso siguiente es juntar preguntas reales y sumarlas al conjunto.
 - **Cupo gratis.** Para uso diario hace falta un plan pago. A los precios de Groq, el costo sería de centavos por día.
-- **RAG.** Sumarlo cuando la cátedra publique la política de publicación, para responder la pregunta 5 de la gerencia citando el documento.
+- **RAG.** Sumarlo cuando la cátedra publique la política de publicación, para responder sobre sanciones y derecho a descargo citando el documento.

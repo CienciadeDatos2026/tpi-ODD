@@ -7,7 +7,7 @@ del SQL es igual. Así se aceptan consultas distintas que llegan a la misma resp
 - **Coincidencia flexible:** todas las columnas de la referencia aparecen en el resultado
   (puede haber columnas de más, en cualquier orden) con las mismas filas. Los números se
   redondean a 2 decimales. El orden de las filas solo importa si la pregunta lo pide
-  (`"ordenado": true`, por ejemplo en los top N).
+  (`"ordenado": true`, por ejemplo en los top N); las filas empatadas pueden venir en cualquier orden.
 - **Coincidencia exacta:** además, la misma cantidad de columnas.
 - **No respondibles:** correctas si el modelo responde NO_RESPONDIBLE.
 - **Listados largos** (`"subconjunto": true`): el asistente muestra hasta 50 filas de miles;
@@ -85,11 +85,36 @@ def comparar_resultados(ref: Sequence[tuple], pred: Sequence[tuple], ordenado: b
         if len(set(mapeo)) != n_ref:
             continue
         proyectadas = [tuple(f[k] for k in mapeo) for f in pred]
-        if not ordenado:
+        if ordenado:
+            iguales = _mismo_orden_con_empates(proyectadas, filas_ref)
+        else:
             proyectadas.sort(key=lambda f: [_clave_orden(v) for v in f])
-        if proyectadas == filas_ref:
+            iguales = proyectadas == filas_ref
+        if iguales:
             return True, n_pred == n_ref
     return False, False
+
+
+def _mismo_orden_con_empates(pred: List[tuple], ref: List[tuple]) -> bool:
+    """Compara rankings aceptando cualquier orden entre filas empatadas.
+
+    Dos filas seguidas de la referencia están empatadas si tienen los mismos valores numéricos
+    (por ejemplo, dos inmobiliarias con 11 republicaciones). Dentro de cada bloque de empatadas
+    se comparan las filas sin importar el orden; entre bloques, el orden tiene que ser el mismo."""
+    def numericos(fila: tuple) -> tuple:
+        valores = tuple(v for v in fila if isinstance(v, float))
+        return valores if valores else fila
+
+    ordenar = lambda filas: sorted(filas, key=lambda f: [_clave_orden(v) for v in f])
+    i = 0
+    while i < len(ref):
+        j = i
+        while j < len(ref) and numericos(ref[j]) == numericos(ref[i]):
+            j += 1
+        if ordenar(pred[i:j]) != ordenar(ref[i:j]):
+            return False
+        i = j
+    return True
 
 
 def es_subconjunto(ref: Sequence[tuple], pred: Sequence[tuple]) -> bool:

@@ -159,6 +159,12 @@ class TestComparacion(unittest.TestCase):
         self.assertTrue(comparar_resultados(ref, pred)[0])
         self.assertFalse(comparar_resultados(ref, pred, ordenado=True)[0])
 
+    def test_ranking_acepta_empates_en_cualquier_orden(self):
+        from src.e4.evaluar import comparar_resultados
+        ref = [("a", 12), ("b", 11), ("c", 11)]
+        self.assertTrue(comparar_resultados(ref, [("a", 12), ("c", 11), ("b", 11)], ordenado=True)[0])
+        self.assertFalse(comparar_resultados(ref, [("b", 11), ("a", 12), ("c", 11)], ordenado=True)[0])
+
     def test_distinto_resultado(self):
         from src.e4.evaluar import comparar_resultados
         self.assertFalse(comparar_resultados([("NEA", 2)], [("NEA", 3)])[0])

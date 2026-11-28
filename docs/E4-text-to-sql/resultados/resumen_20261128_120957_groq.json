@@ -1,11 +1,11 @@
 {
-  "n_preguntas": 25,
-  "exactitud_flexible": 0.96,
-  "exactitud_exacta": 0.84,
-  "correctas_al_primer_intento": 24,
+  "n_preguntas": 26,
+  "exactitud_flexible": 0.962,
+  "exactitud_exacta": 0.808,
+  "correctas_al_primer_intento": 25,
   "intentos_promedio": 1.0,
   "proveedores": {
-    "groq/openai/gpt-oss-120b": 25
+    "groq/openai/gpt-oss-120b": 26
   },
   "por_categoria": {
     "gerencia": {
@@ -33,10 +33,10 @@
       "correctas": 4
     },
     "no_respondible": {
-      "n": 2,
-      "correctas": 2
+      "n": 3,
+      "correctas": 3
     }
   },
-  "fecha": "2026-11-28T11:29:13",
+  "fecha": "2026-11-28T12:09:57",
   "proveedor_solicitado": "groq"
 }
