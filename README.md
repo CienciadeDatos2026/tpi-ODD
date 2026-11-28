@@ -22,7 +22,7 @@ Identificar posibles avisos de la misma propiedad, secuencias de republicación 
 | E0 · Problema y fuentes | Planteo y selección inicial | [Ficha](ficha.md) |
 | E1 · Ingeniería de datos | Fuentes inspeccionadas y capas ejecutadas localmente; controles técnicos aprobados, evaluación de negocio pendiente | [Índice E1](docs/E1-ingenieria-datos/README.md) · [Análisis y diccionario](docs/E1-ingenieria-datos/analisis-fuentes.md) · [Ejecución y límites](docs/E1-ingenieria-datos/ejecucion-capas.md) |
 | E2 · Features y modelos | En revisión: 400 pares etiquetados, línea base, bitácora, dos familias de modelos, análisis de errores y conclusiones; modelo final E11 (AP 0,90 contra 0,71) | [Guía E2](docs/E2-features-modelos/README.md) · [Etiquetado](etiquetas/README.md) · `notebooks/E2-features-modelos/` |
-| E3 · NLP | Pendiente | `notebooks/E3-nlp/` |
+| E3 · NLP | En revisión: ocultado de datos personales, TF-IDF, pistas con reglas y embeddings; con texto, AP 0,96 contra 0,90 sin texto (misma familia) y 0,91 de E2; encuentra más duplicados, con algo más de falsos positivos si el umbral se elige aparte. Los embeddings se probaron y no mejoran el modelo propuesto. Falta el video | [Guía E3](docs/E3-nlp/README.md) · `notebooks/E3-nlp/` |
 | E4 · Text-to-SQL y RAG | Se eligió solo Text-to-SQL. Asistente sobre el modelo estrella con Gemini y respaldo Groq; 26 preguntas de prueba, entre 96 % y 100 % correctas | [Guía E4](docs/E4-text-to-sql/README.md) · [Informe](docs/E4-text-to-sql/asistente.md) · [Notebook de demo](notebooks/E4-text-to-sql-rag/demo_text_to_sql.ipynb) |
 | E5 · Agentes | Pendiente | `notebooks/E5-agentes/` |
 

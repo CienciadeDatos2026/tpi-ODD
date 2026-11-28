@@ -8,8 +8,8 @@
 |---|---|
 | Muestra de 400 pares y planillas de etiquetado | Lista (`etiquetas/`) |
 | Etiquetado del equipo | Completo: 400 pares con etiqueta final (10 desacuerdos resueltos); 314 utilizables y 86 `no_se` |
-| Variables, línea base, 11 experimentos, dos familias de modelos | Ejecutado el 27/11/2026: AP 0,71 en la línea base y 0,90 en los mejores modelos (E09 y E11), con predicciones fuera de muestra |
-| Modelo final | **E11** (boosting con todas las variables): con probabilidad ≥ 0,75, precisión 0,95 y recall 0,69. Sin unificación automática |
+| Variables, línea base, 11 experimentos, dos familias de modelos | Ejecutado el 27/11/2026: AP 0,71 en la línea base, 0,91 en E11 y 0,90 en E09, con predicciones fuera de muestra |
+| Modelo final | **E11** (boosting con todas las variables): con probabilidad ≥ 0,78, precisión 0,96 y recall 0,74. Sin unificación automática |
 | Bitácora ([CSV](bitacora_experimentos.csv)), resultado negativo (E07), análisis de errores y conclusiones | Escritos en el notebook; pendientes de revisión del equipo |
 
 ## Cómo se conecta con la consigna
@@ -36,6 +36,7 @@ Volver a ejecutar el notebook conserva los textos. **Ejecutar `scripts/generate_
 - **Sin el puntaje como variable.** `score_similitud_global` es una fórmula fija de las mismas columnas; es la línea base. Si entrara al modelo, este sería una copia de la regla.
 - **Sin texto libre.** Las variables de descripción son la entrega 3, para medir cuánto aporta el texto. Solo queda `similitud_titulo_jaccard`, que ya venía de Gold.
 - **Agregados "a la fecha".** Volumen de la inmobiliaria, republicaciones previas, densidad de la zona y cantidad de candidatos se calculan hasta la fecha del alta más reciente del par: nunca usan información posterior.
+- **Sin duración de las publicaciones.** Se quitó `dias_solape` (días que ambos avisos estuvieron publicados a la vez) porque dependía de bajas posteriores a esa fecha. Una prueba comprueba que cambiar bajas futuras no modifica ninguna variable. Sin ella, el AP de E11 pasó de 0,898 a 0,910 y E11 contra E10 pasó de "sin cambio apreciable" a "mejora" (0,021, apenas sobre la regla de ruido).
 - **Validación por grupos.** Los avisos del mismo grupo de propiedad quedan del mismo lado en la validación cruzada.
 - **Métrica principal: precisión.** Unificar avisos distintos es el error caro. Se informa también el recall que se logra al exigir 90 % y 95 % de precisión.
 - **Pesos de muestreo solo al medir.** El modelo se entrena sin pesos; las métricas `_pond` representan la población de 3,9 millones de pares.
@@ -64,4 +65,5 @@ Volver a ejecutar el notebook conserva los textos. **Ejecutar `scripts/generate_
 - **En qué se usó** (asistente de IA: Claude):
   - Exploró los datos de Gold, diseñó la muestra de etiquetado y escribió el código de `src/ml/`, los scripts `e2_*`, las pruebas y el notebook.
   - Ejecutó el notebook con las etiquetas finales el 27/11/2026 y revisó la solidez de los resultados.
-- **Qué se probó:** pruebas automáticas (`python -m unittest discover -s tests`; las 47 pasan al 27/11/2026). Se comparó el resultado con la resolución propuesta por la IA (314 pares) y sin esos 10 pares (307): el AP de la línea base y de los modelos cambia en 0,013 o menos. Un veredicto sí cambia: E11 contra E10 pasa de `mejora` (307) a `sin_cambio_apreciable` (314).
+  - En una revisión posterior, el mismo día, detectó que `dias_solape` usaba información futura, la quitó, agregó la prueba, volvió a ejecutar el notebook y actualizó las cifras y los textos.
+- **Qué se probó:** pruebas automáticas (`python -m unittest discover -s tests`; las 48 pasan al 27/11/2026). Se comparó el resultado con la resolución propuesta por la IA (314 pares) y sin esos 10 pares (307): el AP de la línea base y de los modelos cambia en 0,010 o menos y ningún veredicto cambia.

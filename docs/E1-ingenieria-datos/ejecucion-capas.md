@@ -84,13 +84,6 @@ Otros cambios:
 
 Siguen sin corregir (cambian los pares candidatos): coordenadas invertidas en 6.278 avisos del sur, localidad `NaN` en 10.545 avisos del feed, comillas en los títulos del feed, similitud de títulos calculada por letras y falta de cruces catálogo–feed en CABA y de la Red NEA con las otras fuentes. Los grupos de propiedad siguen siendo heurísticos: el mayor junta 345 avisos de 206 inmobiliarias.
 
-## Uso de IA
-
-- **En qué se usó:** el 27/11/2026 un asistente de IA (Claude) revisó E1, detectó los errores de la sección anterior, escribió las correcciones y sus pruebas, regeneró Silver y Gold y comparó las salidas con las previas.
-- **Uso anterior en E1:** _completar_
-- **Qué verificó el equipo por su cuenta:** _completar_
-- **Práctica o método seguido:** _completar_
-
 ## Límites de negocio todavía pendientes
 
 - Los bloques espaciales y `id_grupo_propiedad` son heurísticos. Pueden omitir cruces entre fuentes con distintas jerarquías geográficas o agrupar unidades distintas. Falta evaluar candidatos y cobertura con una muestra etiquetada.

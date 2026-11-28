@@ -161,16 +161,18 @@ Todos los avisos pasan a un esquema común que conserva la fuente de origen y el
 
 **Evidencia (cambios respecto del plan).** Etiquetamos 400 pares: 100 revisados por dos personas (acuerdo 90 %, kappa 0,84 antes de resolver los desacuerdos) y 300 por una. Quedaron 314 utilizables y 86 `no_se`. No implementamos las copias fabricadas ni los pares trampa automáticos de la sección 3.
 
-**Modelo (E2).** El modelo elegido (E11) logra un AP de 0,90 contra 0,71 de la regla del puntaje. Con probabilidad ≥ 0,75 la precisión es 0,95 y el recall 0,69, sobre estos candidatos y con el umbral elegido en los mismos datos. Mantenemos la revisión humana: todavía no hay unificación automática ([notebook](notebooks/E2-features-modelos/04_features_modelos.ipynb)).
+**Modelo (E2).** El modelo elegido (E11) logra un AP de 0,91 contra 0,71 de la regla del puntaje. Con probabilidad ≥ 0,78 la precisión es 0,96 y el recall 0,74, sobre estos candidatos y con el umbral elegido en los mismos datos. Una versión anterior usaba los días que ambos avisos estuvieron publicados a la vez, que dependen de bajas futuras (sección 5): se quitó esa variable. Mantenemos la revisión humana: todavía no hay unificación automática ([notebook](notebooks/E2-features-modelos/04_features_modelos.ipynb)).
 
 **Sobre las hipótesis de la sección 4:**
 
 | Hipótesis | Qué vimos |
 | --- | --- |
 | La misma propiedad comparte zona, superficie y ambientes, aunque el precio difiera algo | La distancia y la diferencia de precio son lo que más separa; muchos pares no informan superficie |
-| Los duplicados entre fuentes son más difíciles | Indicio a favor: con probabilidad ≥ 0,75, 11 de los 27 duplicados no detectados son cruces entre fuentes, contra 17 de los 60 detectados. La muestra es chica |
+| Los duplicados entre fuentes son más difíciles | Indicio a favor: con probabilidad ≥ 0,78, 10 de los 23 duplicados no detectados son cruces entre fuentes, contra 18 de los 64 detectados. La muestra es chica |
 | La republicación se concentra en pocas inmobiliarias | No la probamos. Sumar volumen y republicaciones previas al modelo de duplicados no lo mejoró (E07), pero responde otra pregunta |
-| El texto distingue unidades del mismo edificio | Los errores lo sugieren: piso, unidad y número de lote están en la descripción. Se mide en E3 |
+| El texto distingue unidades del mismo edificio | En parte (E3): su probabilidad media bajó de 0,28 a 0,20, pero siguen siendo los falsos positivos al umbral propuesto, porque muchas copian el texto |
+
+**Texto (E3, 28/11/2026).** Agregando al modelo comparaciones de descripciones, TF-IDF y pistas extraídas con reglas (piso, lote, códigos), el AP pasa de 0,91 (E2) a 0,96; con la misma familia de modelo y sin texto era 0,90. Con al menos 95 % de precisión en la muestra se encuentran 75 de 87 duplicados en lugar de 64, pero eligiendo el umbral sin mirar los pares donde se mide son unos 75 contra 55, con 5,1 pares distintos marcados como iguales contra 3,7. Como unificar mal es el error caro, sigue haciendo falta revisión humana. Probamos además embeddings con un modelo local: sobre E2 mejoran con poco margen (AP 0,94) y sobre el modelo con texto no aportan, porque casi todos los textos le parecen similares, incluso los de unidades distintas de un mismo edificio. La mejora es probablemente optimista: quienes etiquetaron leyeron esos mismos textos. Antes de usar los textos se ocultan los datos personales ([guía E3](docs/E3-nlp/README.md)).
 
 ## 11. Qué aprendimos en E4 (actualización del 28/11/2026)
 
