@@ -110,6 +110,23 @@ class EsquemaEstrellaTests(unittest.TestCase):
 
     def test_integridad_y_claves(self):
         self.assertTrue(self.reporte["cumple_integridad"], self.reporte)
+
+    def test_contrato_describe_todas_las_tablas_y_columnas(self):
+        """El Text-to-SQL lee los significados del contrato: ninguna tabla ni columna puede quedar sin describir."""
+        from src.e4.contrato import leer_contrato
+        from src.e4.esquema import tablas_de_la_base
+        contrato = leer_contrato()
+        faltantes, sobrantes = [], []
+        for tabla, columnas in tablas_de_la_base(self.con).items():
+            info = contrato.tablas.get(tabla)
+            if info is None or not info.descripcion:
+                faltantes.append(tabla)
+                continue
+            nombres = [c for c, _ in columnas]
+            faltantes += [f"{tabla}.{c}" for c in nombres if not info.columnas.get(c)]
+            sobrantes += [f"{tabla}.{c}" for c in info.columnas if c not in nombres]
+        self.assertEqual(faltantes, [], "agregar al contrato (docs/contrato_datos_gold.md, sección 5.3)")
+        self.assertEqual(sobrantes, [], "columnas del contrato que ya no existen en la estrella")
         self.assertTrue((self.gold / "gold_estrella_report.json").exists())
 
     def test_filas_de_hechos_igual_a_gold(self):

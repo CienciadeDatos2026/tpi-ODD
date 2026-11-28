@@ -1,0 +1,38 @@
+{
+  "n_preguntas": 20,
+  "exactitud_flexible": 0.9,
+  "exactitud_exacta": 0.8,
+  "correctas_al_primer_intento": 18,
+  "intentos_promedio": 1.0,
+  "proveedores": {
+    "groq/openai/gpt-oss-120b": 20
+  },
+  "por_categoria": {
+    "simple": {
+      "n": 5,
+      "correctas": 5
+    },
+    "agregacion": {
+      "n": 1,
+      "correctas": 1
+    },
+    "join": {
+      "n": 4,
+      "correctas": 3
+    },
+    "temporal": {
+      "n": 4,
+      "correctas": 4
+    },
+    "ranking": {
+      "n": 4,
+      "correctas": 3
+    },
+    "no_respondible": {
+      "n": 2,
+      "correctas": 2
+    }
+  },
+  "fecha": "2026-11-27T11:24:39",
+  "proveedor_solicitado": "groq"
+}
