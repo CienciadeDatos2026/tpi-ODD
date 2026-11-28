@@ -298,7 +298,7 @@ Las secciones 5.1 a 5.3 son además el **contexto del asistente Text-to-SQL** de
 | Inmobiliaria fuera del padrón | Aparece en los avisos pero no en el CRM: no tiene plan ni tarifa. | `dim_inmobiliaria.en_padron_crm = FALSE` |
 | Región | Agrupación de la estrella para comparar zonas: AMBA, NEA (en los datos actuales, Chaco y Corrientes) y Resto del país. | `dim_ubicacion.region` |
 | Par candidato | Dos avisos que podrían ser la misma propiedad. Es una sugerencia, no una confirmación: va a revisión humana. | `fact_par_candidato` |
-| Misma propiedad publicada más de una vez | Avisos que comparten `id_grupo_propiedad` (agrupación heurística preliminar, no una identidad física validada). | `dim_aviso.id_grupo_propiedad` con más de un aviso |
+| Misma propiedad publicada más de una vez | Avisos que comparten `id_grupo_propiedad` (agrupación heurística preliminar, no una identidad física validada). Si la pregunta habla de avisos activos, la repetición se cuenta solo entre avisos activos: un grupo cuenta si tiene más de un aviso activo, y los avisos dados de baja no suman. | `dim_aviso.id_grupo_propiedad` con más de un aviso (con más de un aviso activo si se piden activos) |
 | Cruce entre fuentes | Par candidato cuyos dos avisos vienen de fuentes distintas. | `fact_par_candidato.es_cruce_interfuente` |
 | Republicación | Un aviso se da de baja y vuelve a publicarse con el mismo código. Es un hecho registrado, no una infracción. | `fact_republicacion` |
 | Ventana de 30 días | Republicación cuya nueva alta ocurre hasta 30 días después de la baja. Umbral provisorio. | `fact_republicacion.dentro_ventana_30d` |

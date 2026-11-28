@@ -99,9 +99,10 @@ class ProveedorGemini:
 
     nombre = "gemini"
 
-    def __init__(self, modelo: Optional[str] = None, api_key: Optional[str] = None):
+    def __init__(self, modelo: Optional[str] = None, api_key: Optional[str] = None, timeout: int = 90):
         self.modelo = modelo or os.environ.get("GEMINI_MODEL") or "gemini-3.5-flash"
         self.api_key = api_key or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+        self.timeout = timeout
         self._cliente = None
 
     def generar(self, sistema: str, mensaje: str) -> str:
@@ -111,7 +112,9 @@ class ProveedorGemini:
         from google.genai import errors, types
 
         if self._cliente is None:
-            self._cliente = genai.Client(api_key=self.api_key)
+            # Sin tiempo límite, una llamada que el servidor no contesta queda esperando para siempre.
+            self._cliente = genai.Client(api_key=self.api_key,
+                                         http_options=types.HttpOptions(timeout=self.timeout * 1000))
         try:
             r = self._cliente.models.generate_content(
                 model=self.modelo,
@@ -125,6 +128,10 @@ class ProveedorGemini:
                 motivo = "cupo diario agotado" if diario else ("límite por minuto" if e.code == 429 else "servicio saturado")
                 raise ProveedorNoDisponible(f"Gemini respondió {e.code} ({motivo})", permanente=diario,
                                             espera=_espera_sugerida(texto)) from e
+            raise
+        except Exception as e:
+            if isinstance(e, TimeoutError) or "timeout" in type(e).__name__.lower():
+                raise ProveedorNoDisponible(f"Gemini no respondió en {self.timeout} s") from e
             raise
         return r.text or ""
 

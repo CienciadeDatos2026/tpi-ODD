@@ -172,6 +172,18 @@ Todos los avisos pasan a un esquema común que conserva la fuente de origen y el
 | La republicación se concentra en pocas inmobiliarias | No la probamos. Sumar volumen y republicaciones previas al modelo de duplicados no lo mejoró (E07), pero responde otra pregunta |
 | El texto distingue unidades del mismo edificio | Los errores lo sugieren: piso, unidad y número de lote están en la descripción. Se mide en E3 |
 
+## 11. Qué aprendimos en E4 (actualización del 28/11/2026)
+
+**Qué hicimos.** Un asistente Text-to-SQL que responde en castellano sobre el modelo estrella, muestra el SQL y las filas, y se abstiene cuando los datos no alcanzan ([informe](docs/E4-text-to-sql/asistente.md)). No hicimos RAG: la política de publicación, que iba a alimentarlo (sección 8), no llegó con el paquete de datos. La pregunta 5 de la gerencia queda sin responder, y el asistente lo dice.
+
+**Resultados.** Sobre 25 preguntas, incluidas las cinco de la gerencia, respondió bien entre el 96 % y el 100 %, según la corrida y el modelo. Detectó siempre las preguntas sin respuesta en los datos.
+
+**Qué cambió respecto del plan.**
+- El contexto del modelo sale del contrato de datos, que sumó un glosario del negocio y convenciones ("este mes" es julio de 2026, porque los datos terminan el 31/07).
+- Dos errores del asistente vinieron de definiciones que no habíamos escrito: qué es `SIN_DATO` y si "publicada más de una vez" se mira entre avisos activos o en toda la historia. La pregunta 2 de la gerencia tenía dos lecturas posibles y no lo habíamos notado.
+
+**Pendiente.** Sumar preguntas reales del área al conjunto de prueba, y el RAG cuando se publique la política.
+
 ---
 
 ## Diagrama de flujo de datos

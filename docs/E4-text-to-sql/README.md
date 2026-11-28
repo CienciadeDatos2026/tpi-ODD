@@ -84,7 +84,7 @@ Antes de evaluar los modelos, se probó el evaluador con un "oráculo" que devue
 
 Los resultados por pregunta (SQL generado, proveedor, intentos, error) quedan en `artifacts/e4_eval/`.
 
-### Resultados (27/11/2026)
+### Resultados (27 y 28/11/2026)
 
 **Antes y después de tomar el contexto del contrato.** La primera versión usaba descripciones escritas en el código y 20 preguntas. La segunda toma el contexto del contrato, que suma el glosario y las convenciones, y agrega las 5 preguntas de la gerencia.
 
@@ -94,9 +94,11 @@ Los resultados por pregunta (SQL generado, proveedor, intentos, error) quedan en
 | Groq `openai/gpt-oss-120b` | Código | 20 | 18 (90 %) | 16 (80 %) | 18 |
 | Groq con Gemini primero ² | Contrato | 25 | 25 (100 %) | 22 (88 %) | 25 |
 | Groq `openai/gpt-oss-120b` | Contrato | 25 | 24 (96 %) | 21 (84 %) | 24 |
+| Gemini `gemini-3.5-flash-lite` (28/11) | Contrato con G2 precisado | 25 | 25 (100 %) | 24 (96 %) | 24 |
+| Groq `openai/gpt-oss-120b` (28/11) | Contrato con G2 precisado | 25 | 24 (96 %) | 21 (84 %) | 24 |
 
 ¹ En la primera corrida, S1 a S4 las respondió Groq porque Gemini estaba saturado. Las otras 16 las respondió Gemini (`gemini-3.5-flash`).
-² Gemini agotó su cupo diario después de la primera pregunta: 24 de las 25 las respondió Groq. **Falta repetir la corrida con Gemini cuando se renueve el cupo** para comparar los dos modelos con el contexto nuevo.
+² Gemini agotó su cupo diario después de la primera pregunta: 24 de las 25 las respondió Groq. La corrida del 28/11 con Gemini Flash-Lite completa la comparación.
 
 "Exactas" exige además la misma cantidad de columnas. Las diferencias con "correctas" son respuestas con columnas de más, por ejemplo el total junto al día pedido.
 
@@ -107,14 +109,15 @@ Los resultados por pregunta (SQL generado, proveedor, intentos, error) quedan en
 
 **Errores (para el informe):**
 1. **`SIN_DATO` tomado como inmobiliaria** (R2, primera versión, los dos modelos). Causa: el contexto no definía el miembro desconocido. Se corrigió en el glosario del contrato.
-2. **Definición de negocio ambigua** (G2, segunda corrida de Groq). A "¿cuántos avisos activos son la misma propiedad publicada más de una vez?", el modelo contó los grupos con más de un aviso en cualquier momento (157.116 del catálogo). La referencia cuenta los grupos con más de un aviso **activo** (138.489). Las dos lecturas son defendibles: el glosario no decía si la repetición se mira entre avisos activos o en toda la historia. En la otra corrida, el mismo modelo con el mismo prompt eligió la lectura de la referencia. Corrección pendiente: precisarlo en el glosario.
+2. **Definición de negocio ambigua** (G2, segunda corrida de Groq). A "¿cuántos avisos activos son la misma propiedad publicada más de una vez?", el modelo contó los grupos con más de un aviso en cualquier momento (157.116 del catálogo). La referencia cuenta los grupos con más de un aviso **activo** (138.489). Las dos lecturas son defendibles: el glosario no decía si la repetición se mira entre avisos activos o en toda la historia. En la otra corrida, el mismo modelo con el mismo prompt eligió la lectura de la referencia. Se corrigió en el glosario del contrato: si se piden activos, la repetición se cuenta entre activos.
 3. **Respuesta que no es la pedida** (T2 con Gemini, J4 con Groq, primera versión). Devolvieron los 7 días en lugar del día con más republicaciones, y el detalle por inmobiliaria en lugar del total. Causa: no hay convención sobre la forma de la respuesta ("¿qué día…?" pide una fila).
 
-Los modelos reconocieron siempre las preguntas no respondibles: teléfono, visitas y la política de sanciones (G5). En ninguna corrida hizo falta corregir una consulta por error de ejecución.
+Los modelos reconocieron siempre las preguntas no respondibles: teléfono, visitas y la política de sanciones (G5). Solo una vez hizo falta corregir una consulta por error de ejecución: G3 con Gemini Flash-Lite, ver el [informe](asistente.md).
 
 **Variabilidad.** Con temperatura 0, el mismo modelo y el mismo prompt, G2 salió bien en una corrida y mal en la otra. Los porcentajes de una sola corrida tienen ruido: con 25 preguntas, una pregunta son 4 puntos.
 
-## Pendiente
+## Informe y resultados
 
-- Notebook de la entrega en `notebooks/E4-text-to-sql-rag/`.
-- No se hace RAG: la consigna permite elegir una sola pieza. La justificación va en `asistente.md`.
+- [Informe `asistente.md`](asistente.md): por qué solo Text-to-SQL, decisiones, resultados y errores.
+- [`resultados/`](resultados/): copia de cada corrida de evaluación (CSV pregunta por pregunta y resumen JSON). `artifacts/` no se sube a Git.
+- No se hace RAG: la consigna permite elegir una sola pieza y los documentos internos no están en el paquete de datos.

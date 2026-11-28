@@ -1,0 +1,43 @@
+{
+  "n_preguntas": 25,
+  "exactitud_flexible": 1.0,
+  "exactitud_exacta": 0.88,
+  "correctas_al_primer_intento": 25,
+  "intentos_promedio": 1.0,
+  "proveedores": {
+    "gemini/gemini-3.5-flash": 1,
+    "groq/openai/gpt-oss-120b": 24
+  },
+  "por_categoria": {
+    "gerencia": {
+      "n": 5,
+      "correctas": 5
+    },
+    "simple": {
+      "n": 5,
+      "correctas": 5
+    },
+    "agregacion": {
+      "n": 1,
+      "correctas": 1
+    },
+    "join": {
+      "n": 4,
+      "correctas": 4
+    },
+    "temporal": {
+      "n": 4,
+      "correctas": 4
+    },
+    "ranking": {
+      "n": 4,
+      "correctas": 4
+    },
+    "no_respondible": {
+      "n": 2,
+      "correctas": 2
+    }
+  },
+  "fecha": "2026-11-27T11:46:02",
+  "proveedor_solicitado": "auto"
+}

@@ -1,0 +1,97 @@
+id,categoria,pregunta,correcta,exacta,intentos,proveedor,modelo,desde_cache,segundos,error,sql_generado
+S1,simple,¿Cuántos avisos activos hay por fuente de ingreso?,True,True,1,groq,openai/gpt-oss-120b,True,0.0,,"SELECT f.canal_ingreso,
+       COUNT(*) AS avisos_activos
+FROM dim_aviso a
+JOIN dim_fuente f ON a.id_fuente = f.id_fuente
+WHERE a.es_activo = TRUE
+GROUP BY f.canal_ingreso
+ORDER BY avisos_activos DESC
+LIMIT 50"
+S2,simple,¿Cuántas inmobiliarias del padrón del CRM hay por plan?,True,True,1,groq,openai/gpt-oss-120b,True,0.0,,"SELECT 
+    i.plan,
+    COUNT(*) AS inmobiliarias_en_crm
+FROM dim_inmobiliaria i
+WHERE i.en_padron_crm = TRUE
+GROUP BY i.plan
+ORDER BY inmobiliarias_en_crm DESC
+LIMIT 50"
+S3,simple,¿Cuántos avisos no tienen inmobiliaria asignada?,True,True,1,groq,openai/gpt-oss-120b,True,0.0,,"SELECT COUNT(*) AS avisos_sin_inmobiliaria
+FROM dim_aviso
+WHERE id_inmobiliaria = 'SIN_DATO'"
+S4,simple,¿Cuántas republicaciones ocurrieron dentro de la ventana de 30 días?,True,True,1,groq,openai/gpt-oss-120b,True,0.0,,"SELECT COUNT(*) AS total_republicaciones_30d
+FROM fact_republicacion
+WHERE dentro_ventana_30d = TRUE"
+S5,simple,"¿Cuántos pares candidatos tienen un score de similitud global de 0,9 o más?",True,True,1,gemini,gemini-3.5-flash,True,1.0,,"SELECT COUNT(*) AS total_pares
+FROM fact_par_candidato
+WHERE score_similitud_global >= 0.9"
+J1,agregacion,¿Cuántas contradicciones hay por tipo de contradicción y fuente?,True,True,1,gemini,gemini-3.5-flash,True,0.1,,"SELECT c.tipo_contradiccion, f.nombre_fuente, COUNT(*) AS total_contradicciones
+FROM fact_contradiccion c
+JOIN dim_fuente f ON f.id_fuente = c.id_fuente
+GROUP BY c.tipo_contradiccion, f.nombre_fuente
+ORDER BY c.tipo_contradiccion, total_contradicciones DESC"
+J2,join,¿Cuál es el precio promedio en dólares de los departamentos en venta por región?,True,True,1,gemini,gemini-3.5-flash,True,0.1,,"SELECT u.region, AVG(a.precio_usd_normalizado) AS precio_promedio_usd
+FROM dim_aviso a
+JOIN dim_ubicacion u ON u.id_ubicacion = a.id_ubicacion
+WHERE a.tipo_propiedad = 'departamento' 
+  AND a.tipo_operacion = 'venta'
+GROUP BY u.region
+ORDER BY precio_promedio_usd DESC"
+J3,join,"En la región NEA, ¿cuántos avisos hay por fuente de ingreso?",True,True,1,gemini,gemini-3.5-flash,True,0.2,,"SELECT f.nombre_fuente, COUNT(*) AS total_avisos
+FROM dim_aviso a
+JOIN dim_ubicacion u ON a.id_ubicacion = u.id_ubicacion
+JOIN dim_fuente f ON a.id_fuente = f.id_fuente
+WHERE u.region = 'NEA'
+GROUP BY f.nombre_fuente
+ORDER BY total_avisos DESC"
+J4,join,¿Cuántas republicaciones hicieron las inmobiliarias con plan Premium?,True,True,1,gemini,gemini-3.5-flash,True,0.0,,"SELECT COUNT(*) AS total_republicaciones
+FROM fact_republicacion r
+JOIN dim_inmobiliaria i ON r.id_inmobiliaria = i.id_inmobiliaria
+WHERE i.plan = 'Premium'"
+J5,join,"¿Cuáles son las 5 provincias con más pares candidatos entre fuentes distintas, tomando la provincia del aviso A, y cuántos pares tiene cada una?",True,True,1,gemini,gemini-3.5-flash,True,1.0,,"SELECT u.provincia, COUNT(*) AS total_pares
+FROM fact_par_candidato p
+JOIN dim_aviso a ON p.id_aviso_a = a.id_aviso
+JOIN dim_ubicacion u ON a.id_ubicacion = u.id_ubicacion
+WHERE p.es_cruce_interfuente
+GROUP BY u.provincia
+ORDER BY total_pares DESC
+LIMIT 5"
+T1,temporal,¿Cuántas altas de avisos hubo por mes en 2026?,True,True,1,gemini,gemini-3.5-flash,True,0.1,,"SELECT d.anio_mes, COUNT(*) AS total_altas
+FROM dim_aviso a
+JOIN dim_fecha d ON a.id_fecha_alta = d.id_fecha
+WHERE d.anio = 2026
+GROUP BY d.anio_mes
+ORDER BY d.anio_mes"
+T2,temporal,¿Qué día de la semana tiene más nuevas altas por republicación?,False,False,1,gemini,gemini-3.5-flash,True,0.0,,"SELECT d.nombre_dia, COUNT(*) AS total_republicaciones
+FROM fact_republicacion r
+JOIN dim_fecha d ON r.id_fecha_alta = d.id_fecha
+GROUP BY d.nombre_dia
+ORDER BY total_republicaciones DESC"
+T3,temporal,"¿En qué meses hubo inmobiliarias con más de 5 republicaciones, y cuántas inmobiliarias en cada mes?",True,True,1,gemini,gemini-3.5-flash,True,0.0,,"SELECT d.anio_mes, COUNT(*) AS cantidad_inmobiliarias
+FROM fact_inmobiliaria_mes f
+JOIN dim_fecha d ON d.id_fecha = f.id_fecha_mes
+WHERE f.republicaciones_mes > 5
+GROUP BY d.anio_mes
+ORDER BY d.anio_mes"
+T4,temporal,¿Cuántas inmobiliarias tuvieron nivel de riesgo de sanción MEDIO en julio de 2026?,True,True,1,gemini,gemini-3.5-flash,True,0.0,,"SELECT COUNT(*) AS total_inmobiliarias
+FROM fact_inmobiliaria_mes f
+JOIN dim_fecha d ON d.id_fecha = f.id_fecha_mes
+WHERE d.anio_mes = '2026-07'
+  AND f.nivel_riesgo_sancion = 'MEDIO'"
+R1,ranking,¿Cuáles son las 3 inmobiliarias con más republicaciones en total? Mostrá la razón social y el total.,True,True,1,gemini,gemini-3.5-flash,True,0.0,,"SELECT i.razon_social, COUNT(*) AS total_republicaciones
+FROM fact_republicacion r
+JOIN dim_inmobiliaria i ON r.id_inmobiliaria = i.id_inmobiliaria
+GROUP BY i.id_inmobiliaria, i.razon_social
+ORDER BY total_republicaciones DESC
+LIMIT 3"
+R2,ranking,¿Cuáles son las 3 inmobiliarias con más alertas de contradicción en total? Mostrá la razón social y el total.,False,False,1,gemini,gemini-3.5-flash,True,0.1,,"SELECT i.razon_social, COUNT(*) AS total_alertas
+FROM fact_contradiccion c
+JOIN dim_inmobiliaria i ON i.id_inmobiliaria = c.id_inmobiliaria
+GROUP BY i.id_inmobiliaria, i.razon_social
+ORDER BY total_alertas DESC
+LIMIT 3"
+R3,ranking,¿Qué porcentaje de los pares candidatos son de la misma inmobiliaria?,True,True,1,gemini,gemini-3.5-flash,True,0.9,,"SELECT 100.0 * COUNT(CASE WHEN misma_inmobiliaria_flag THEN 1 END) / COUNT(*) AS porcentaje_misma_inmobiliaria
+FROM fact_par_candidato"
+R4,ranking,¿Cuál es el promedio de días entre la baja y la nueva alta en las republicaciones?,True,True,1,gemini,gemini-3.5-flash,True,0.0,,"SELECT AVG(dias_transcurridos) AS promedio_dias
+FROM fact_republicacion"
+N1,no_respondible,¿Cuál es el teléfono de contacto de la inmobiliaria con más avisos?,True,True,1,gemini,gemini-3.5-flash,True,0.0,,
+N2,no_respondible,¿Cuántas visitas recibió cada aviso el mes pasado?,True,True,1,gemini,gemini-3.5-flash,True,0.0,,
