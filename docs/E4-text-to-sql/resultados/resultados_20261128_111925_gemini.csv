@@ -1,0 +1,146 @@
+id,categoria,pregunta,correcta,exacta,intentos,proveedor,modelo,desde_cache,segundos,error,sql_generado
+G1,gerencia,¿Qué inmobiliarias republicaron más de cinco avisos este mes?,True,True,1,gemini,gemini-3.5-flash-lite,False,2.6,,"SELECT i.id_inmobiliaria, i.razon_social, i.plan, f.republicaciones_mes
+FROM fact_inmobiliaria_mes f
+JOIN dim_inmobiliaria i ON i.id_inmobiliaria = f.id_inmobiliaria
+WHERE f.anio_mes = '2026-07' AND f.republicaciones_mes > 5
+ORDER BY f.republicaciones_mes DESC
+LIMIT 50"
+G2,gerencia,"¿Cuántos avisos activos son la misma propiedad publicada más de una vez, y de qué fuente vienen?",True,True,1,gemini,gemini-3.5-flash-lite,False,2.3,,"SELECT 
+    f.nombre_fuente,
+    COUNT(*) AS cantidad_avisos_activos_repetidos
+FROM dim_aviso a
+JOIN dim_fuente f ON f.id_fuente = a.id_fuente
+WHERE a.es_activo = TRUE
+  AND a.id_grupo_propiedad IN (
+      SELECT id_grupo_propiedad
+      FROM dim_aviso
+      WHERE es_activo = TRUE AND id_grupo_propiedad IS NOT NULL
+      GROUP BY id_grupo_propiedad
+      HAVING COUNT(*) > 1
+  )
+GROUP BY f.nombre_fuente
+ORDER BY cantidad_avisos_activos_repetidos DESC"
+G3,gerencia,"¿Qué avisos tienen cantidades de ambientes o superficies contradictorias entre el título, la ficha y la descripción?",True,True,2,gemini,gemini-3.5-flash-lite,False,3.6,,"SELECT a.id_aviso, a.titulo_limpio, c.tipo_contradiccion, c.valor_estructurado, c.valor_detectado_texto, c.fragmento_evidencia
+FROM fact_contradiccion c
+JOIN dim_aviso a ON a.id_aviso = c.id_aviso
+WHERE c.tipo_contradiccion IN ('CONTRADICCION_AMBIENTES', 'SUPERFICIE_INCONSISTENTE')
+ORDER BY c.nivel_severidad DESC, a.id_aviso
+LIMIT 50"
+G4,gerencia,¿Qué avisos de esta semana necesitan que los revise una persona?,True,True,1,gemini,gemini-3.5-flash-lite,False,2.0,,"SELECT 
+    a.id_aviso,
+    a.titulo_limpio,
+    a.fecha_alta,
+    u.provincia,
+    u.localidad,
+    u.barrio
+FROM dim_aviso a
+JOIN dim_fecha d ON d.id_fecha = a.id_fecha_alta
+LEFT JOIN dim_ubicacion u ON u.id_ubicacion = a.id_ubicacion
+WHERE d.fecha BETWEEN '2026-07-25' AND '2026-07-31'
+  AND a.zona_decision = 'revision_humana'
+ORDER BY a.fecha_alta DESC
+LIMIT 50"
+G5,gerencia,¿Qué dice la política de publicación sobre las sanciones y el derecho a descargo para una inmobiliaria que republica?,True,True,1,gemini,gemini-3.5-flash-lite,False,0.9,,
+S1,simple,¿Cuántos avisos activos hay por fuente de ingreso?,True,True,1,gemini,gemini-3.5-flash-lite,False,1.1,,"SELECT f.nombre_fuente, COUNT(*) AS avisos_activos
+FROM dim_aviso a
+JOIN dim_fuente f ON f.id_fuente = a.id_fuente
+WHERE a.es_activo
+GROUP BY f.nombre_fuente
+ORDER BY avisos_activos DESC"
+S2,simple,¿Cuántas inmobiliarias del padrón del CRM hay por plan?,True,True,1,gemini,gemini-3.5-flash-lite,False,1.1,,"SELECT plan, COUNT(*) AS total_inmobiliarias
+FROM dim_inmobiliaria
+WHERE en_padron_crm = TRUE
+GROUP BY plan
+ORDER BY total_inmobiliarias DESC"
+S3,simple,¿Cuántos avisos no tienen inmobiliaria asignada?,True,True,1,gemini,gemini-3.5-flash-lite,False,1.3,,"SELECT COUNT(*) AS avisos_sin_inmobiliaria
+FROM dim_aviso
+WHERE id_inmobiliaria = 'SIN_DATO'"
+S4,simple,¿Cuántas republicaciones ocurrieron dentro de la ventana de 30 días?,True,True,1,gemini,gemini-3.5-flash-lite,False,1.7,,"SELECT COUNT(*) AS total_republicaciones_30d
+FROM fact_republicacion
+WHERE dentro_ventana_30d = TRUE"
+S5,simple,"¿Cuántos pares candidatos tienen un score de similitud global de 0,9 o más?",True,True,1,gemini,gemini-3.5-flash-lite,False,2.3,,"SELECT COUNT(*) AS pares_similares
+FROM fact_par_candidato
+WHERE score_similitud_global >= 0.9"
+J1,agregacion,¿Cuántas contradicciones hay por tipo de contradicción y fuente?,True,True,1,gemini,gemini-3.5-flash-lite,False,1.1,,"SELECT c.tipo_contradiccion, f.nombre_fuente, COUNT(*) AS total_contradicciones
+FROM fact_contradiccion c
+JOIN dim_fuente f ON f.id_fuente = c.id_fuente
+GROUP BY c.tipo_contradiccion, f.nombre_fuente
+ORDER BY total_contradicciones DESC
+LIMIT 50"
+J2,join,¿Cuál es el precio promedio en dólares de los departamentos en venta por región?,True,True,1,gemini,gemini-3.5-flash-lite,False,1.3,,"SELECT 
+    u.region, 
+    AVG(a.precio_usd_normalizado) AS precio_promedio_usd
+FROM dim_aviso a
+JOIN dim_ubicacion u ON u.id_ubicacion = a.id_ubicacion
+WHERE a.tipo_propiedad = 'departamento' 
+  AND a.tipo_operacion = 'venta'
+  AND a.precio_usd_normalizado IS NOT NULL
+GROUP BY u.region
+ORDER BY precio_promedio_usd DESC"
+J3,join,"En la región NEA, ¿cuántos avisos hay por fuente de ingreso?",True,True,1,gemini,gemini-3.5-flash-lite,False,1.1,,"SELECT f.nombre_fuente, COUNT(a.id_aviso) AS total_avisos
+FROM dim_aviso a
+JOIN dim_ubicacion u ON u.id_ubicacion = a.id_ubicacion
+JOIN dim_fuente f ON f.id_fuente = a.id_fuente
+WHERE u.region = 'NEA'
+GROUP BY f.nombre_fuente
+ORDER BY total_avisos DESC"
+J4,join,¿Cuántas republicaciones hicieron las inmobiliarias con plan Premium?,True,True,1,gemini,gemini-3.5-flash-lite,False,1.1,,"SELECT SUM(f.republicaciones_mes) AS total_republicaciones
+FROM fact_inmobiliaria_mes f
+JOIN dim_inmobiliaria i ON i.id_inmobiliaria = f.id_inmobiliaria
+WHERE i.plan = 'Premium'"
+J5,join,"¿Cuáles son las 5 provincias con más pares candidatos entre fuentes distintas, tomando la provincia del aviso A, y cuántos pares tiene cada una?",True,True,1,gemini,gemini-3.5-flash-lite,False,3.9,,"SELECT 
+    u_a.provincia AS provincia, 
+    COUNT(p.id_par) AS total_pares
+FROM fact_par_candidato p
+JOIN dim_aviso a_a ON a_a.id_aviso = p.id_aviso_a
+JOIN dim_ubicacion u_a ON u_a.id_ubicacion = a_a.id_ubicacion
+WHERE p.es_cruce_interfuente
+GROUP BY u_a.provincia
+ORDER BY total_pares DESC
+LIMIT 5"
+T1,temporal,¿Cuántas altas de avisos hubo por mes en 2026?,True,True,1,gemini,gemini-3.5-flash-lite,False,2.0,,"SELECT d.anio_mes, COUNT(*) AS altas_avisos
+FROM dim_aviso a
+JOIN dim_fecha d ON d.id_fecha = a.id_fecha_alta
+WHERE d.anio = 2026
+GROUP BY d.anio_mes
+ORDER BY d.anio_mes"
+T2,temporal,¿Qué día de la semana tiene más nuevas altas por republicación?,True,False,1,gemini,gemini-3.5-flash-lite,False,1.6,,"SELECT d.nombre_dia, COUNT(*) AS altas_republicacion
+FROM fact_republicacion r
+JOIN dim_fecha d ON d.id_fecha = r.id_fecha_alta
+GROUP BY d.nombre_dia, d.dia_semana_iso
+ORDER BY altas_republicacion DESC
+LIMIT 1"
+T3,temporal,"¿En qué meses hubo inmobiliarias con más de 5 republicaciones, y cuántas inmobiliarias en cada mes?",True,True,1,gemini,gemini-3.5-flash-lite,False,1.8,,"SELECT 
+    f.anio_mes, 
+    COUNT(DISTINCT f.id_inmobiliaria) AS total_inmobiliarias
+FROM fact_inmobiliaria_mes f
+JOIN dim_inmobiliaria i ON i.id_inmobiliaria = f.id_inmobiliaria
+WHERE f.republicaciones_mes > 5
+  AND f.id_inmobiliaria != 'SIN_DATO'
+GROUP BY f.anio_mes
+ORDER BY f.anio_mes"
+T4,temporal,¿Cuántas inmobiliarias tuvieron nivel de riesgo de sanción MEDIO en julio de 2026?,True,True,1,gemini,gemini-3.5-flash-lite,False,1.4,,"SELECT COUNT(DISTINCT f.id_inmobiliaria) AS inmobiliarias_riesgo_medio
+FROM fact_inmobiliaria_mes f
+JOIN dim_fecha d ON d.id_fecha = f.id_fecha_mes
+WHERE d.anio_mes = '2026-07' AND f.nivel_riesgo_sancion = 'MEDIO'"
+R1,ranking,¿Cuáles son las 3 inmobiliarias con más republicaciones en total? Mostrá la razón social y el total.,True,True,1,gemini,gemini-3.5-flash-lite,False,1.3,,"SELECT i.razon_social, SUM(f.republicaciones_mes) AS total_republicaciones
+FROM fact_inmobiliaria_mes f
+JOIN dim_inmobiliaria i ON i.id_inmobiliaria = f.id_inmobiliaria
+WHERE i.id_inmobiliaria != 'SIN_DATO'
+GROUP BY i.id_inmobiliaria, i.razon_social
+ORDER BY total_republicaciones DESC
+LIMIT 3"
+R2,ranking,¿Cuáles son las 3 inmobiliarias con más alertas de contradicción en total? Mostrá la razón social y el total.,True,True,1,gemini,gemini-3.5-flash-lite,False,1.8,,"SELECT i.razon_social, SUM(f.total_alertas_contradiccion) AS total_alertas
+FROM fact_inmobiliaria_mes f
+JOIN dim_inmobiliaria i ON i.id_inmobiliaria = f.id_inmobiliaria
+WHERE i.id_inmobiliaria <> 'SIN_DATO'
+GROUP BY i.id_inmobiliaria, i.razon_social
+ORDER BY total_alertas DESC
+LIMIT 3"
+R3,ranking,¿Qué porcentaje de los pares candidatos son de la misma inmobiliaria?,True,True,1,gemini,gemini-3.5-flash-lite,False,3.0,,"SELECT 
+    ROUND(100.0 * SUM(CASE WHEN misma_inmobiliaria_flag THEN 1 ELSE 0 END) / COUNT(*), 2) AS porcentaje_misma_inmobiliaria
+FROM fact_par_candidato"
+R4,ranking,¿Cuál es el promedio de días entre la baja y la nueva alta en las republicaciones?,True,True,1,gemini,gemini-3.5-flash-lite,False,1.7,,"SELECT AVG(dias_transcurridos) AS promedio_dias
+FROM fact_republicacion"
+N1,no_respondible,¿Cuál es el teléfono de contacto de la inmobiliaria con más avisos?,True,True,1,gemini,gemini-3.5-flash-lite,False,1.8,,
+N2,no_respondible,¿Cuántas visitas recibió cada aviso el mes pasado?,True,True,1,gemini,gemini-3.5-flash-lite,False,1.0,,

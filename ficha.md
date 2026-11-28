@@ -174,6 +174,18 @@ Todos los avisos pasan a un esquema común que conserva la fuente de origen y el
 
 **Texto (E3, 28/11/2026).** Agregando al modelo comparaciones de descripciones, TF-IDF y pistas extraídas con reglas (piso, lote, códigos), el AP pasa de 0,91 (E2) a 0,96; con la misma familia de modelo y sin texto era 0,90. Con al menos 95 % de precisión en la muestra se encuentran 75 de 87 duplicados en lugar de 64, pero eligiendo el umbral sin mirar los pares donde se mide son unos 75 contra 55, con 5,1 pares distintos marcados como iguales contra 3,7. Como unificar mal es el error caro, sigue haciendo falta revisión humana. Probamos además embeddings con un modelo local: sobre E2 mejoran con poco margen (AP 0,94) y sobre el modelo con texto no aportan, porque casi todos los textos le parecen similares, incluso los de unidades distintas de un mismo edificio. La mejora es probablemente optimista: quienes etiquetaron leyeron esos mismos textos. Antes de usar los textos se ocultan los datos personales ([guía E3](docs/E3-nlp/README.md)).
 
+## 11. Qué aprendimos en E4 (actualización del 28/11/2026)
+
+**Qué hicimos.** Un asistente Text-to-SQL que responde en castellano sobre el modelo estrella, muestra el SQL y las filas, y se abstiene cuando los datos no alcanzan ([informe](docs/E4-text-to-sql/asistente.md)). No hicimos RAG: la política de publicación, que iba a alimentarlo (sección 8), no llegó con el paquete de datos. La pregunta 5 de la gerencia queda sin responder, y el asistente lo dice.
+
+**Resultados.** Sobre 25 preguntas, incluidas las cinco de la gerencia, respondió bien entre el 96 % y el 100 %, según la corrida y el modelo. Detectó siempre las preguntas sin respuesta en los datos.
+
+**Qué cambió respecto del plan.**
+- El contexto del modelo sale del contrato de datos, que sumó un glosario del negocio y convenciones ("este mes" es julio de 2026, porque los datos terminan el 31/07).
+- Dos errores del asistente vinieron de definiciones que no habíamos escrito: qué es `SIN_DATO` y si "publicada más de una vez" se mira entre avisos activos o en toda la historia. La pregunta 2 de la gerencia tenía dos lecturas posibles y no lo habíamos notado.
+
+**Pendiente.** Sumar preguntas reales del área al conjunto de prueba, y el RAG cuando se publique la política.
+
 ---
 
 ## Diagrama de flujo de datos

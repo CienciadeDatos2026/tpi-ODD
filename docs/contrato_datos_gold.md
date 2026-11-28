@@ -303,3 +303,213 @@ Sobre las cinco tablas anteriores se publica un modelo dimensional de solo lectu
 - Las tablas Parquet de las secciones anteriores siguen siendo la fuente de verdad. La estrella no las modifica.
 
 El detalle de grano, claves, diagrama y decisiones está en [Modelo estrella sobre Gold](E1-ingenieria-datos/modelo-estrella.md).
+
+Las secciones 5.1 a 5.3 son además el **contexto del asistente Text-to-SQL** de la entrega 4: `src/e4/contrato.py` las lee de este archivo y se las pasa al modelo. Para que el asistente entienda mejor una columna o un término, se corrige acá, no en el código. Una prueba (`tests/test_text_to_sql.py`) falla si una tabla o columna de la estrella no tiene su descripción en este archivo.
+
+### 5.1. Glosario del negocio
+
+| Término | Definición | Cómo se consulta |
+| :--- | :--- | :--- |
+| Aviso | Una publicación de una propiedad en una de las tres fuentes. La misma propiedad puede tener varios avisos. | `dim_aviso` |
+| Aviso activo | Aviso que no fue dado de baja (sin `fecha_baja`). | `dim_aviso.es_activo` |
+| Fuente de ingreso | Camino por el que entró el aviso: catálogo (carga manual), feed de inmobiliarias grandes o red NEA (planillas). | `id_fuente` → `dim_fuente` |
+| Inmobiliaria | Cliente que publica avisos, con su plan comercial vigente. | `dim_inmobiliaria` |
+| `SIN_DATO` | Miembro desconocido: aviso sin inmobiliaria o sin ubicación. No es una inmobiliaria ni un lugar: se excluye de rankings y listados de inmobiliarias o ubicaciones, salvo que la pregunta pida los avisos sin dato. | `id_inmobiliaria = 'SIN_DATO'`, `id_ubicacion = 'SIN_DATO'` |
+| Inmobiliaria fuera del padrón | Aparece en los avisos pero no en el CRM: no tiene plan ni tarifa. | `dim_inmobiliaria.en_padron_crm = FALSE` |
+| Región | Agrupación de la estrella para comparar zonas: AMBA, NEA (en los datos actuales, Chaco y Corrientes) y Resto del país. | `dim_ubicacion.region` |
+| Par candidato | Dos avisos que podrían ser la misma propiedad. Es una sugerencia, no una confirmación: va a revisión humana. | `fact_par_candidato` |
+| Misma propiedad publicada más de una vez | Avisos que comparten `id_grupo_propiedad` (agrupación heurística preliminar, no una identidad física validada). Si la pregunta habla de avisos activos, la repetición se cuenta solo entre avisos activos: un grupo cuenta si tiene más de un aviso activo, y los avisos dados de baja no suman. | `dim_aviso.id_grupo_propiedad` con más de un aviso (con más de un aviso activo si se piden activos) |
+| Cruce entre fuentes | Par candidato cuyos dos avisos vienen de fuentes distintas. | `fact_par_candidato.es_cruce_interfuente` |
+| Republicación | Un aviso se da de baja y vuelve a publicarse con el mismo código. Es un hecho registrado, no una infracción. | `fact_republicacion` |
+| Ventana de 30 días | Republicación cuya nueva alta ocurre hasta 30 días después de la baja. Umbral provisorio. | `fact_republicacion.dentro_ventana_30d` |
+| Republicó más de cinco avisos | Inmobiliaria con más de 5 republicaciones en un mes (pregunta 1 de la gerencia). | `fact_inmobiliaria_mes.republicaciones_mes > 5` |
+| Contradicción | Atributo cuyo valor estructurado no coincide con lo que dice el texto del aviso (ambientes, dormitorios, superficie, operación). | `fact_contradiccion` |
+| Severidad | Gravedad de la contradicción: ALTA o MEDIA. | `fact_contradiccion.nivel_severidad` |
+| Necesita revisión humana | Aviso cuya decisión de unificación quedó en revisión de una persona. Hoy no hay unificación automática. | `dim_aviso.zona_decision = 'revision_humana'` |
+| Índice de calidad del catálogo | Puntaje de 0 a 100 por inmobiliaria y mes. Baja con las republicaciones (×4) y las contradicciones (×2) relativas a las altas del mes. | `fact_inmobiliaria_mes.indice_calidad_catalogo` |
+| Nivel de riesgo de sanción | ALTO: más de 5 republicaciones en el mes. MEDIO: 2 o más republicaciones o 5 o más contradicciones. BAJO: el resto. Es una alerta, no prueba una infracción. | `fact_inmobiliaria_mes.nivel_riesgo_sancion` |
+| Política de publicación, sanciones, descargo | Documentos internos: no están en la base. | No se puede consultar con SQL |
+
+### 5.2. Convenciones para consultar
+
+- Las fechas de los hechos y de `dim_aviso` son claves enteras `AAAAMMDD` hacia `dim_fecha.id_fecha`. Para filtrar por mes se usa `dim_fecha.anio_mes` (`'AAAA-MM'`), y para día de la semana, `dim_fecha.nombre_dia` (en minúsculas y con tilde).
+- Los datos llegan hasta el 31/07/2026 (`dim_fecha.dentro_del_corte`). **"Este mes"** es el último mes con datos, julio de 2026 (`anio_mes = '2026-07'`). **"Esta semana"** son los últimos 7 días con datos: del 25/07/2026 al 31/07/2026.
+- `fact_inmobiliaria_mes` ya tiene `anio_mes`, además de la clave `id_fecha_mes`.
+- `dim_aviso` cumple dos roles en `fact_par_candidato` (aviso A y aviso B): para atributos del aviso se une dos veces con alias distintos.
+- Los nombres de lugares e inmobiliarias se escriben de formas distintas: se buscan con `ILIKE`.
+- Precios en dólares: `precio_usd_normalizado`. No hay precio en pesos en la estrella.
+- `fact_republicacion.pct_variacion_precio` viene vacía en los datos actuales.
+
+### 5.3. Diccionario del esquema estrella
+
+#### `dim_fecha`
+Calendario diario de junio de 2025 al 31/07/2026. Una fila por día.
+
+| Columna | Significado |
+| :--- | :--- |
+| `id_fecha` | Clave `AAAAMMDD` (entero). |
+| `fecha` | Fecha del día. |
+| `anio` | Año. |
+| `trimestre` | Trimestre (1 a 4). |
+| `mes` | Mes (1 a 12). |
+| `anio_mes` | Mes en formato `'AAAA-MM'`. |
+| `dia` | Día del mes. |
+| `dia_semana_iso` | Día de la semana ISO: 1 = lunes, 7 = domingo. |
+| `nombre_dia` | Nombre del día en español, en minúsculas (`'lunes'`, `'sábado'`). |
+| `semana_iso` | Número de semana ISO. |
+| `es_fin_de_semana` | Sábado o domingo. |
+| `id_fecha_inicio_mes` | Clave del primer día del mes. |
+| `dentro_del_corte` | La fecha está dentro del período de los datos. |
+
+#### `dim_fuente`
+Camino de ingreso de los avisos. Una fila por fuente.
+
+| Columna | Significado |
+| :--- | :--- |
+| `id_fuente` | Código de la fuente: `catalogo`, `feed`, `red_nea`. |
+| `nombre_fuente` | Nombre legible de la fuente. |
+| `canal_ingreso` | Cómo llegan los avisos por esa fuente. |
+| `formato_origen` | Formato del archivo original (CSV, JSON, Excel). |
+
+#### `dim_ubicacion`
+Ubicación de los avisos. Una fila por provincia × localidad × barrio, más el miembro `SIN_DATO`.
+
+| Columna | Significado |
+| :--- | :--- |
+| `id_ubicacion` | Clave (hash de provincia, localidad y barrio) o `SIN_DATO`. |
+| `provincia` | Provincia o zona del Gran Buenos Aires normalizada. |
+| `localidad` | Localidad o municipio. |
+| `barrio` | Barrio. |
+| `region` | AMBA, NEA o Resto del país. |
+
+#### `dim_inmobiliaria`
+Inmobiliarias con su plan vigente al corte (SCD tipo 1). Incluye las que aparecen en los avisos sin estar en el CRM y el miembro `SIN_DATO`.
+
+| Columna | Significado |
+| :--- | :--- |
+| `id_inmobiliaria` | Código de la inmobiliaria (`INM-00001`) o `SIN_DATO`. |
+| `razon_social` | Nombre de la inmobiliaria. Vacío para `SIN_DATO`. |
+| `provincia_inmobiliaria` | Provincia de la inmobiliaria según el CRM. |
+| `zona` | Zona o localidad de la inmobiliaria según el CRM. |
+| `plan` | Plan comercial vigente: Básico, Profesional, Premium o Regional_NEA. Vacío fuera del padrón. |
+| `tarifa_mensual_ars` | Tarifa mensual del plan, en pesos. |
+| `fecha_alta_cliente` | Alta como cliente. |
+| `fecha_baja_cliente` | Baja como cliente; vacía si sigue activa. |
+| `es_cliente_activo` | Sigue siendo cliente al corte. |
+| `usa_crm` | Su plan incluye el CRM (Profesional y Premium). |
+| `origen_sistema` | De dónde sale el registro: CRM o Gold sin padrón. |
+| `en_padron_crm` | Está en el padrón del CRM. |
+
+#### `dim_aviso`
+Un aviso publicado, con sus atributos. Una fila por aviso (1,2 millones).
+
+| Columna | Significado |
+| :--- | :--- |
+| `id_aviso` | Clave del aviso. |
+| `id_origen` | Código del aviso en su fuente original. |
+| `id_fuente` | Fuente de ingreso → `dim_fuente`. |
+| `id_inmobiliaria` | Inmobiliaria que publica → `dim_inmobiliaria`; `SIN_DATO` si no tiene. |
+| `id_ubicacion` | Ubicación → `dim_ubicacion`; `SIN_DATO` si no tiene. |
+| `id_fecha_alta` | Fecha de alta → `dim_fecha`. |
+| `id_fecha_baja` | Fecha de baja → `dim_fecha`; vacía si sigue activo. |
+| `tipo_propiedad` | Tipo de propiedad. |
+| `tipo_operacion` | Venta, alquiler o alquiler temporal. |
+| `precio_usd_normalizado` | Precio en dólares (los precios en pesos se convierten con la cotización del día). |
+| `superficie_total_m2` | Superficie total en m². |
+| `superficie_cubierta_m2` | Superficie cubierta en m². |
+| `ambientes` | Cantidad de ambientes. |
+| `dormitorios` | Cantidad de dormitorios. |
+| `latitud` | Latitud. |
+| `longitud` | Longitud. |
+| `direccion_limpia` | Dirección normalizada. |
+| `titulo_limpio` | Título del aviso. |
+| `descripcion_limpia` | Descripción del aviso. |
+| `fecha_alta` | Fecha de alta. |
+| `fecha_baja` | Fecha de baja; vacía si sigue activo. |
+| `es_activo` | No fue dado de baja. |
+| `id_bloque_espacial` | Celda espacial usada para buscar pares candidatos. |
+| `id_grupo_propiedad` | Grupo de avisos que serían la misma propiedad (heurístico, preliminar). |
+| `propiedad_canonica_flag` | Es el aviso representativo de su grupo. |
+| `zona_decision` | Decisión de unificación: `revision_humana` o `no_unificar`. |
+
+#### `fact_par_candidato`
+Par de avisos que podrían ser la misma propiedad. Una fila por par (3,9 millones).
+
+| Columna | Significado |
+| :--- | :--- |
+| `id_par` | Clave del par. |
+| `id_aviso_a` | Primer aviso del par → `dim_aviso`. |
+| `id_aviso_b` | Segundo aviso del par → `dim_aviso`. |
+| `id_fuente_a` | Fuente del aviso A → `dim_fuente`. |
+| `id_fuente_b` | Fuente del aviso B → `dim_fuente`. |
+| `id_fecha_alta_reciente` | Alta más reciente de los dos avisos → `dim_fecha`. |
+| `es_cruce_interfuente` | Los avisos vienen de fuentes distintas. |
+| `misma_inmobiliaria_flag` | Los dos avisos son de la misma inmobiliaria. |
+| `mismo_edificio_distinto_depto` | Parecen unidades distintas del mismo edificio. |
+| `es_terreno_lote_flag` | El par es de terrenos o lotes. |
+| `zona_decision` | Decisión sugerida para el par; hoy siempre `revision_humana`. |
+| `distancia_metros` | Distancia entre los dos avisos, en metros. |
+| `ratio_dif_precio` | Diferencia relativa de precio (0 = iguales). |
+| `ratio_dif_superficie` | Diferencia relativa de superficie (0 = iguales). |
+| `dif_ambientes` | Diferencia en cantidad de ambientes. |
+| `similitud_titulo_jaccard` | Parecido entre los títulos, de 0 a 1. |
+| `peso_evidencia` | Proporción de evidencia que se pudo comparar, de 0,5 a 1. |
+| `n_campos_comparables` | Cantidad de campos comparados. |
+| `score_similitud_global` | Parecido total entre los avisos, de 0 a 1 (más alto = más parecidos). |
+
+#### `fact_republicacion`
+Baja de un aviso seguida de una nueva alta con el mismo código. Una fila por republicación.
+
+| Columna | Significado |
+| :--- | :--- |
+| `id_republicacion` | Clave del evento. |
+| `id_aviso` | Aviso republicado → `dim_aviso`. |
+| `id_fuente` | Fuente → `dim_fuente`. |
+| `id_inmobiliaria` | Inmobiliaria → `dim_inmobiliaria`. |
+| `id_fecha_baja` | Fecha de la baja → `dim_fecha`. |
+| `id_fecha_alta` | Fecha de la nueva alta → `dim_fecha`. |
+| `motivo_baja_declarado` | Motivo de la baja según el historial. |
+| `moneda_historial` | Moneda del precio en el historial. |
+| `tipo_evidencia` | Cómo se detectó; hoy siempre `historial_mismo_codigo`. |
+| `dentro_ventana_30d` | La nueva alta fue hasta 30 días después de la baja. |
+| `dias_transcurridos` | Días entre la baja y la nueva alta. |
+| `precio_previo_baja` | Precio antes de la baja. |
+| `precio_alta_nuevo` | Precio de la nueva alta. |
+| `pct_variacion_precio` | Variación de precio en porcentaje; vacía en los datos actuales. |
+| `evidencia_auditable` | Texto con la evidencia del evento. |
+
+#### `fact_contradiccion`
+Aviso × atributo contradictorio entre los datos estructurados y el texto. Una fila por contradicción.
+
+| Columna | Significado |
+| :--- | :--- |
+| `id_contradiccion` | Clave de la contradicción. |
+| `id_aviso` | Aviso → `dim_aviso`. |
+| `id_fuente` | Fuente → `dim_fuente`. |
+| `id_inmobiliaria` | Inmobiliaria → `dim_inmobiliaria`. |
+| `id_fecha_alta_aviso` | Alta del aviso → `dim_fecha`. |
+| `tipo_contradiccion` | Atributo en conflicto. |
+| `campo_estructurado` | Columna estructurada comparada. |
+| `nivel_severidad` | ALTA o MEDIA. |
+| `requiere_revision_humana` | Debe revisarla una persona (hoy, todas). |
+| `valor_estructurado` | Valor en la ficha del aviso. |
+| `valor_detectado_texto` | Valor encontrado en el texto. |
+| `fragmento_evidencia` | Fragmento del texto donde aparece. |
+
+#### `fact_inmobiliaria_mes`
+Resumen por inmobiliaria y mes. Una fila por inmobiliaria × mes con actividad.
+
+| Columna | Significado |
+| :--- | :--- |
+| `id_inmobiliaria` | Inmobiliaria → `dim_inmobiliaria`. |
+| `anio_mes` | Mes en formato `'AAAA-MM'`. |
+| `id_fecha_mes` | Primer día del mes → `dim_fecha`. |
+| `total_avisos_activos` | Avisos activos al cierre del mes. |
+| `total_altas_mes` | Altas de avisos en el mes. |
+| `total_bajas_mes` | Bajas de avisos en el mes. |
+| `republicaciones_mes` | Republicaciones en el mes. |
+| `republicaciones_30d` | Republicaciones del mes dentro de la ventana de 30 días. |
+| `republico_mas_de_5_flag` | Más de 5 republicaciones en el mes. |
+| `total_alertas_contradiccion` | Contradicciones detectadas en avisos dados de alta en el mes. |
+| `indice_calidad_catalogo` | Índice de calidad de 0 a 100. |
+| `nivel_riesgo_sancion` | BAJO, MEDIO o ALTO. |

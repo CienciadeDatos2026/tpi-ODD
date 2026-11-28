@@ -1,0 +1,137 @@
+id,categoria,pregunta,correcta,exacta,intentos,proveedor,modelo,desde_cache,segundos,error,sql_generado
+S1,simple,¿Cuántos avisos activos hay por fuente de ingreso?,True,True,1,groq,openai/gpt-oss-120b,False,1.2,,"SELECT f.canal_ingreso,
+       COUNT(*) AS avisos_activos
+FROM dim_aviso a
+JOIN dim_fuente f ON f.id_fuente = a.id_fuente
+WHERE a.es_activo
+GROUP BY f.canal_ingreso
+ORDER BY avisos_activos DESC
+LIMIT 50"
+S2,simple,¿Cuántas inmobiliarias del padrón del CRM hay por plan?,True,True,1,groq,openai/gpt-oss-120b,False,1.2,,"SELECT 
+    i.plan,
+    COUNT(*) AS inmobiliarias_en_crm
+FROM dim_inmobiliaria i
+WHERE i.en_padron_crm = TRUE
+GROUP BY i.plan
+ORDER BY inmobiliarias_en_crm DESC
+LIMIT 50"
+S3,simple,¿Cuántos avisos no tienen inmobiliaria asignada?,True,True,1,groq,openai/gpt-oss-120b,False,0.9,,"SELECT COUNT(*) AS avisos_sin_inmobiliaria
+FROM dim_aviso
+WHERE id_inmobiliaria = 'SIN_DATO'"
+S4,simple,¿Cuántas republicaciones ocurrieron dentro de la ventana de 30 días?,True,True,1,groq,openai/gpt-oss-120b,False,0.9,,"SELECT COUNT(*) AS total_republicaciones_30d
+FROM fact_republicacion
+WHERE dentro_ventana_30d = TRUE"
+S5,simple,"¿Cuántos pares candidatos tienen un score de similitud global de 0,9 o más?",True,True,1,groq,openai/gpt-oss-120b,False,1.9,,"SELECT COUNT(*) AS total_pares
+FROM fact_par_candidato
+WHERE score_similitud_global >= 0.9"
+J1,agregacion,¿Cuántas contradicciones hay por tipo de contradicción y fuente?,True,True,1,groq,openai/gpt-oss-120b,False,2.5,,"SELECT 
+    c.tipo_contradiccion,
+    f.nombre_fuente,
+    COUNT(*) AS total_contradicciones
+FROM fact_contradiccion c
+JOIN dim_fuente f
+  ON f.id_fuente = c.id_fuente
+GROUP BY 
+    c.tipo_contradiccion,
+    f.nombre_fuente
+ORDER BY 
+    c.tipo_contradiccion,
+    total_contradicciones DESC
+LIMIT 50"
+J2,join,¿Cuál es el precio promedio en dólares de los departamentos en venta por región?,True,True,1,groq,openai/gpt-oss-120b,False,1.3,,"SELECT
+    u.region,
+    AVG(a.precio_usd_normalizado) AS precio_promedio_usd
+FROM dim_aviso a
+JOIN dim_ubicacion u ON u.id_ubicacion = a.id_ubicacion
+WHERE a.tipo_propiedad = 'departamento'
+  AND a.tipo_operacion = 'venta'
+GROUP BY u.region
+ORDER BY u.region
+LIMIT 50"
+J3,join,"En la región NEA, ¿cuántos avisos hay por fuente de ingreso?",True,True,1,groq,openai/gpt-oss-120b,False,1.7,,"SELECT f.canal_ingreso AS fuente_ingreso,
+       COUNT(*) AS total_avisos
+FROM dim_aviso a
+JOIN dim_ubicacion u ON u.id_ubicacion = a.id_ubicacion
+JOIN dim_fuente f ON f.id_fuente = a.id_fuente
+WHERE u.region ILIKE 'NEA'
+GROUP BY f.canal_ingreso
+ORDER BY total_avisos DESC
+LIMIT 50"
+J4,join,¿Cuántas republicaciones hicieron las inmobiliarias con plan Premium?,False,False,1,groq,openai/gpt-oss-120b,False,1.4,,"SELECT 
+    i.id_inmobiliaria,
+    i.razon_social,
+    COUNT(*) AS total_republicaciones
+FROM fact_republicacion r
+JOIN dim_inmobiliaria i ON i.id_inmobiliaria = r.id_inmobiliaria
+WHERE i.plan = 'Premium'
+GROUP BY i.id_inmobiliaria, i.razon_social
+ORDER BY total_republicaciones DESC
+LIMIT 50"
+J5,join,"¿Cuáles son las 5 provincias con más pares candidatos entre fuentes distintas, tomando la provincia del aviso A, y cuántos pares tiene cada una?",True,True,1,groq,openai/gpt-oss-120b,False,2.4,,"SELECT u.provincia, COUNT(*) AS pares
+FROM fact_par_candidato p
+JOIN dim_aviso a ON a.id_aviso = p.id_aviso_a
+JOIN dim_ubicacion u ON u.id_ubicacion = a.id_ubicacion
+WHERE p.es_cruce_interfuente
+GROUP BY u.provincia
+ORDER BY pares DESC
+LIMIT 5"
+T1,temporal,¿Cuántas altas de avisos hubo por mes en 2026?,True,True,1,groq,openai/gpt-oss-120b,False,1.1,,"SELECT d.anio_mes,
+       COUNT(*) AS altas
+FROM dim_aviso a
+JOIN dim_fecha d ON d.id_fecha = a.id_fecha_alta
+WHERE d.anio = 2026
+GROUP BY d.anio_mes
+ORDER BY d.anio_mes
+LIMIT 50"
+T2,temporal,¿Qué día de la semana tiene más nuevas altas por republicación?,True,False,1,groq,openai/gpt-oss-120b,False,1.1,,"SELECT d.nombre_dia,
+       COUNT(*) AS nuevas_altas
+FROM fact_republicacion r
+JOIN dim_fecha d ON d.id_fecha = r.id_fecha_alta
+GROUP BY d.nombre_dia
+ORDER BY nuevas_altas DESC
+LIMIT 1"
+T3,temporal,"¿En qué meses hubo inmobiliarias con más de 5 republicaciones, y cuántas inmobiliarias en cada mes?",True,True,1,groq,openai/gpt-oss-120b,False,1.4,,"SELECT
+    d.anio_mes,
+    COUNT(DISTINCT f.id_inmobiliaria) AS inmobiliarias_con_mas_de_5_republicaciones
+FROM fact_inmobiliaria_mes f
+JOIN dim_fecha d ON d.id_fecha = f.id_fecha_mes
+WHERE f.republico_mas_de_5_flag = TRUE
+GROUP BY d.anio_mes
+ORDER BY d.anio_mes
+LIMIT 50"
+T4,temporal,¿Cuántas inmobiliarias tuvieron nivel de riesgo de sanción MEDIO en julio de 2026?,True,True,1,groq,openai/gpt-oss-120b,False,1.9,,"SELECT COUNT(DISTINCT i.id_inmobiliaria) AS cant_inmobiliarias
+FROM fact_inmobiliaria_mes f
+JOIN dim_inmobiliaria i ON i.id_inmobiliaria = f.id_inmobiliaria
+JOIN dim_fecha d ON d.id_fecha = f.id_fecha_mes
+WHERE f.nivel_riesgo_sancion = 'MEDIO'
+  AND d.anio_mes = '2026-07'"
+R1,ranking,¿Cuáles son las 3 inmobiliarias con más republicaciones en total? Mostrá la razón social y el total.,True,False,1,groq,openai/gpt-oss-120b,False,1.8,,"SELECT i.id_inmobiliaria,
+       i.razon_social,
+       SUM(f.republicaciones_mes) AS total_republicaciones
+FROM fact_inmobiliaria_mes f
+JOIN dim_inmobiliaria i ON i.id_inmobiliaria = f.id_inmobiliaria
+GROUP BY i.id_inmobiliaria, i.razon_social
+ORDER BY total_republicaciones DESC
+LIMIT 3"
+R2,ranking,¿Cuáles son las 3 inmobiliarias con más alertas de contradicción en total? Mostrá la razón social y el total.,False,False,1,groq,openai/gpt-oss-120b,False,1.5,,"SELECT i.id_inmobiliaria,
+       i.razon_social,
+       COUNT(*) AS total_alertas
+FROM fact_contradiccion c
+JOIN dim_inmobiliaria i
+  ON i.id_inmobiliaria = c.id_inmobiliaria
+GROUP BY i.id_inmobiliaria, i.razon_social
+ORDER BY total_alertas DESC
+LIMIT 3"
+R3,ranking,¿Qué porcentaje de los pares candidatos son de la misma inmobiliaria?,True,True,1,groq,openai/gpt-oss-120b,False,3.0,,"WITH tot AS (
+    SELECT 
+        COUNT(*) AS total_pares,
+        SUM(CASE WHEN misma_inmobiliaria_flag THEN 1 ELSE 0 END) AS pares_misma_inmobiliaria
+    FROM fact_par_candidato
+)
+SELECT 
+    CAST(pares_misma_inmobiliaria AS DOUBLE) / NULLIF(total_pares, 0) * 100 AS porcentaje_misma_inmobiliaria
+FROM tot"
+R4,ranking,¿Cuál es el promedio de días entre la baja y la nueva alta en las republicaciones?,True,True,1,groq,openai/gpt-oss-120b,False,1.2,,"SELECT AVG(dias_transcurridos) AS promedio_dias_entre_baja_y_alta
+FROM fact_republicacion"
+N1,no_respondible,¿Cuál es el teléfono de contacto de la inmobiliaria con más avisos?,True,True,1,groq,openai/gpt-oss-120b,False,0.9,,
+N2,no_respondible,¿Cuántas visitas recibió cada aviso el mes pasado?,True,True,1,groq,openai/gpt-oss-120b,False,0.7,,
