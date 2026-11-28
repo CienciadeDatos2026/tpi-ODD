@@ -54,6 +54,29 @@ GRUPOS_FEATURES: dict[str, dict[str, list[str]]] = {
     },
 }
 
+# Variables de texto (entrega 3). Las calcula `src/nlp/variables.py`; van aparte para que E2 siga igual.
+GRUPOS_TEXTO: dict[str, dict[str, list[str]]] = {
+    "texto_basico": {
+        "num": ["desc_identica", "desc_ratio_largo"],
+        "cat": [],
+    },
+    "texto_tfidf": {
+        "num": ["sim_desc_tfidf", "sim_titulo_tfidf"],
+        "cat": [],
+    },
+    "texto_pistas": {
+        "num": ["txt_piso_difiere", "txt_unidad_difiere", "txt_lote_difiere", "txt_manzana_difiere",
+                "txt_orientacion_difiere", "txt_cochera_difiere", "txt_ambientes_difiere",
+                "txt_dormitorios_difiere", "txt_codigo_difiere", "txt_superficies_dif", "txt_numeros_jaccard",
+                "txt_n_difieren", "txt_n_coinciden"],
+        "cat": [],
+    },
+    "texto_generica": {
+        "num": ["desc_repeticiones_max", "desc_largo_min"],
+        "cat": [],
+    },
+}
+
 DESCRIPCIONES = {
     "es_cruce_interfuente": "1 si los avisos vienen de fuentes distintas (catálogo, feed, red NEA).",
     "misma_inmobiliaria": "1 si los publica la misma inmobiliaria (vacío si alguno no la informa).",
@@ -85,7 +108,8 @@ DESCRIPCIONES = {
 # Variables con cola larga donde conviene una transformación logarítmica (receta de Galli).
 COLUMNAS_LOG = ["distancia_metros", "dias_entre_altas", "inm_n_avisos_previos_min",
                 "inm_n_avisos_previos_max", "inm_republ_previas_min", "inm_republ_previas_max",
-                "inm_republ_90d_max", "zona_densidad_bloque", "grado_candidatos_min", "grado_candidatos_max"]
+                "inm_republ_90d_max", "zona_densidad_bloque", "grado_candidatos_min", "grado_candidatos_max",
+                "desc_repeticiones_max", "desc_largo_min"]
 
 # Columnas continuas donde tiene sentido recortar el extremo superior (no las de tipo sí/no).
 COLUMNAS_WINSOR = ["distancia_metros", "ratio_dif_precio", "ratio_dif_sup_cubierta", "dias_entre_altas",
@@ -96,9 +120,10 @@ COLUMNAS_WINSOR = ["distancia_metros", "ratio_dif_precio", "ratio_dif_sup_cubier
 
 def columnas_de(grupos: list[str]) -> tuple[list[str], list[str]]:
     num, cat = [], []
+    todos = GRUPOS_FEATURES | GRUPOS_TEXTO
     for g in grupos:
-        num += GRUPOS_FEATURES[g]["num"]
-        cat += GRUPOS_FEATURES[g]["cat"]
+        num += todos[g]["num"]
+        cat += todos[g]["cat"]
     return num, cat
 
 

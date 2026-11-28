@@ -170,7 +170,9 @@ Todos los avisos pasan a un esquema común que conserva la fuente de origen y el
 | La misma propiedad comparte zona, superficie y ambientes, aunque el precio difiera algo | La distancia y la diferencia de precio son lo que más separa; muchos pares no informan superficie |
 | Los duplicados entre fuentes son más difíciles | Indicio a favor: con probabilidad ≥ 0,78, 10 de los 23 duplicados no detectados son cruces entre fuentes, contra 18 de los 64 detectados. La muestra es chica |
 | La republicación se concentra en pocas inmobiliarias | No la probamos. Sumar volumen y republicaciones previas al modelo de duplicados no lo mejoró (E07), pero responde otra pregunta |
-| El texto distingue unidades del mismo edificio | Los errores lo sugieren: piso, unidad y número de lote están en la descripción. Se mide en E3 |
+| El texto distingue unidades del mismo edificio | En parte (E3): su probabilidad media bajó de 0,28 a 0,20, pero siguen siendo los falsos positivos al umbral propuesto, porque muchas copian el texto |
+
+**Texto (E3, 28/11/2026).** Agregando al modelo comparaciones de descripciones, TF-IDF y pistas extraídas con reglas (piso, lote, códigos), el AP pasa de 0,91 (E2) a 0,96; con la misma familia de modelo y sin texto era 0,90. Con al menos 95 % de precisión en la muestra se encuentran 75 de 87 duplicados en lugar de 64, pero eligiendo el umbral sin mirar los pares donde se mide son unos 75 contra 55, con 5,1 pares distintos marcados como iguales contra 3,7. Como unificar mal es el error caro, sigue haciendo falta revisión humana. La mejora es probablemente optimista: quienes etiquetaron leyeron esos mismos textos. Antes de usar los textos se ocultan los datos personales ([guía E3](docs/E3-nlp/README.md)).
 
 ---
 
