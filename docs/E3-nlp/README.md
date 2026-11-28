@@ -9,7 +9,7 @@
 | Ocultado de datos personales | Listo, por reglas (`src/nlp/privacidad.py`); no es completo |
 | Representaciones: básicas, TF-IDF y pistas con reglas | Listas (`src/nlp/variables.py`) |
 | 12 experimentos (T00 a T11) y [bitácora](bitacora_experimentos.csv) | Ejecutado el 28/11/2026 |
-| Conclusiones, resultados negativos (T03 y T11) y análisis de errores | Escritos en el [notebook](../../notebooks/E3-nlp/05_texto.ipynb); pendientes de revisión del equipo |
+| Conclusiones, resultados negativos (T03 y T11) y análisis de errores | Escritos en el [notebook](../../notebooks/E3-nlp/05_texto.ipynb) |
 | Embeddings | Probados con un modelo local (`src/nlp/embeddings.py`): suman poco sobre E2 y nada sobre el modelo propuesto |
 | Video demo de 3 a 5 minutos | Pendiente (guion abajo) |
 
@@ -77,5 +77,3 @@ En muestras de 40.000 descripciones quedan teléfonos en formatos poco comunes y
   - En una revisión posterior, el mismo día, reejecutó el notebook (la bitácora y las predicciones salieron iguales), reemplazó por ejemplos inventados un nombre completo y un nombre de pila que habían quedado en comentarios del código, agregó el control T09 y el umbral elegido aparte, y corrigió las conclusiones.
   - Después, con permiso previo, instaló `fastembed`, descargó el modelo de embeddings, escribió `src/nlp/embeddings.py` y sus pruebas, agregó T10 y T11 y actualizó las conclusiones.
   - El proyecto no llama a ningún servicio de IA cuando se ejecuta: el modelo de embeddings corre en la computadora.
-- **Qué verificó el equipo por su cuenta:** _completar_
-- **Práctica o método seguido:** _completar_
