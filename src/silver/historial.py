@@ -14,6 +14,9 @@ from pathlib import Path
 from typing import Dict
 import duckdb
 
+from src.silver.normalizers.dates import sql_fecha
+from src.silver.normalizers.numeric import sql_importe
+
 
 def build_silver_historial(con: duckdb.DuckDBPyConnection, bronze_dir: Path, silver_dir: Path) -> Dict[str, int]:
     """Genera silver_historial_eventos.parquet desde Bronze y devuelve conteos de control."""
@@ -31,22 +34,7 @@ def build_silver_historial(con: duckdb.DuckDBPyConnection, bronze_dir: Path, sil
                     precio_nuevo AS p_nue_raw,
                     upper(trim(moneda)) AS moneda,
                     trim(motivo_baja) AS motivo_baja,
-                    replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(
-                        lower(fecha),
-                        '-ene-', '-01-'),
-                        '-feb-', '-02-'),
-                        '-mar-', '-03-'),
-                        '-abr-', '-04-'),
-                        '-may-', '-05-'),
-                        '-jun-', '-06-'),
-                        '-jul-', '-07-'),
-                        '-ago-', '-08-'),
-                        '-sep-', '-09-'),
-                        '-set-', '-09-'),
-                        '-oct-', '-10-'),
-                        '-nov-', '-11-'),
-                        '-dic-', '-12-'
-                    ) AS f_trans
+                    fecha AS f_cruda
                 FROM read_parquet('{hist_bronze_pq}')
             ),
             norm AS (
@@ -60,15 +48,10 @@ def build_silver_historial(con: duckdb.DuckDBPyConnection, bronze_dir: Path, sil
                         END || id_aviso
                     ) AS surrogate_aviso_id,
                     id_aviso AS id_aviso_origen,
-                    CAST(COALESCE(
-                        TRY_CAST(f_trans AS DATE),
-                        TRY_STRPTIME(f_trans, '%d/%m/%Y'),
-                        TRY_STRPTIME(f_trans, '%d-%m-%Y'),
-                        TRY_STRPTIME(f_trans, '%Y-%m-%d')
-                    ) AS DATE) AS fecha_evento,
+                    {sql_fecha('f_cruda')} AS fecha_evento,
                     tipo_evento,
-                    COALESCE(TRY_CAST(p_ant_raw AS DOUBLE), TRY_CAST(replace(replace(p_ant_raw, '.', ''), ',', '.') AS DOUBLE)) AS precio_anterior,
-                    COALESCE(TRY_CAST(p_nue_raw AS DOUBLE), TRY_CAST(replace(replace(p_nue_raw, '.', ''), ',', '.') AS DOUBLE)) AS precio_nuevo,
+                    {sql_importe('p_ant_raw')} AS precio_anterior,
+                    {sql_importe('p_nue_raw')} AS precio_nuevo,
                     moneda,
                     motivo_baja
                 FROM raw_h

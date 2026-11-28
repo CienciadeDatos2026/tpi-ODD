@@ -38,7 +38,7 @@ def build_flags_contradiccion(con: duckdb.DuckDBPyConnection, gold_dir: Path) ->
                 SELECT 
                     surrogate_aviso_id, id_origen, fuente_origen, id_inmobiliaria, ambientes,
                     TRY_CAST(regexp_extract(titulo_limpio, '(\\d+)\\s*(amb|ambiente)', 1) AS BIGINT) AS txt_amb,
-                    regexp_extract(titulo_limpio, '.{0,20}\\b\\d+\\s*(amb|ambiente).{0,20}', 0) AS fragmento
+                    regexp_extract(titulo_limpio, '.{{0,20}}\\d+\\s*(amb|ambiente).{{0,20}}', 0) AS fragmento
                 FROM {src_table}
                 WHERE ambientes IS NOT NULL
                   AND regexp_extract(titulo_limpio, '(\\d+)\\s*(amb|ambiente)', 1) != ''
@@ -64,7 +64,7 @@ def build_flags_contradiccion(con: duckdb.DuckDBPyConnection, gold_dir: Path) ->
                 SELECT 
                     surrogate_aviso_id, id_origen, fuente_origen, id_inmobiliaria, dormitorios,
                     TRY_CAST(regexp_extract(titulo_limpio, '(\\d+)\\s*(dorm|dormitorio|habitacion)', 1) AS BIGINT) AS txt_dorm,
-                    regexp_extract(titulo_limpio, '.{0,20}\\b\\d+\\s*(dorm|dormitorio|habitacion).{0,20}', 0) AS fragmento
+                    regexp_extract(titulo_limpio, '.{{0,20}}\\d+\\s*(dorm|dormitorio|habitacion).{{0,20}}', 0) AS fragmento
                 FROM {src_table}
                 WHERE dormitorios IS NOT NULL
                   AND regexp_extract(titulo_limpio, '(\\d+)\\s*(dorm|dormitorio|habitacion)', 1) != ''
@@ -109,11 +109,11 @@ def build_flags_contradiccion(con: duckdb.DuckDBPyConnection, gold_dir: Path) ->
             FROM (
                 SELECT 
                     surrogate_aviso_id, id_origen, fuente_origen, id_inmobiliaria,
-                    regexp_extract(titulo_limpio, '(usd|u\\$s|\\$)\\s*([0-9]{2,3}(?:\\.[0-9]{3})+|[0-9]{4,8})', 0) AS txt_precio,
-                    regexp_extract(titulo_limpio, '.{0,20}(usd|u\\$s|\\$)\\s*([0-9]{2,3}(?:\\.[0-9]{3})+|[0-9]{4,8}).{0,20}', 0) AS fragmento
+                    regexp_extract(titulo_limpio, '(usd|u\\$s|\\$)\\s*([0-9]{{2,3}}(?:\\.[0-9]{{3}})+|[0-9]{{4,8}})', 0) AS txt_precio,
+                    regexp_extract(titulo_limpio, '.{{0,20}}(usd|u\\$s|\\$)\\s*([0-9]{{2,3}}(?:\\.[0-9]{{3}})+|[0-9]{{4,8}}).{{0,20}}', 0) AS fragmento
                 FROM {src_table}
                 WHERE (precio_usd_normalizado IS NULL OR precio_usd_normalizado = 0)
-                  AND regexp_extract(titulo_limpio, '(usd|u\\$s|\\$)\\s*([0-9]{2,3}(?:\\.[0-9]{3})+|[0-9]{4,8})', 0) != ''
+                  AND regexp_extract(titulo_limpio, '(usd|u\\$s|\\$)\\s*([0-9]{{2,3}}(?:\\.[0-9]{{3}})+|[0-9]{{4,8}})', 0) != ''
             ) t
         ),
 
@@ -134,7 +134,7 @@ def build_flags_contradiccion(con: duckdb.DuckDBPyConnection, gold_dir: Path) ->
             FROM (
                 SELECT 
                     surrogate_aviso_id, id_origen, fuente_origen, id_inmobiliaria, tipo_operacion,
-                    regexp_extract(titulo_limpio, '.{0,20}(alquiler temporal|por dia|temporario|por semana).{0,20}', 0) AS fragmento
+                    regexp_extract(titulo_limpio, '.{{0,20}}(alquiler temporal|por dia|temporario|por semana).{{0,20}}', 0) AS fragmento
                 FROM {src_table}
                 WHERE tipo_operacion = 'venta'
                   AND regexp_extract(titulo_limpio, '(alquiler temporal|por dia|temporario|por semana)', 0) != ''

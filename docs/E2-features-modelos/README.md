@@ -7,9 +7,10 @@
 | Pieza | Estado |
 |---|---|
 | Muestra de 400 pares y planillas de etiquetado | Lista (`etiquetas/`) |
-| Etiquetado a mano por el equipo | **Pendiente (es lo que falta para tener resultados)** |
-| Variables, línea base, 11 experimentos, dos familias de modelos, análisis de errores | Código listo y probado con etiquetas inventadas; sin resultados reales todavía |
-| Bitácora con resultados reales y explicación del resultado negativo | Pendiente de etiquetas |
+| Etiquetado del equipo | Completo: 400 pares con etiqueta final (10 desacuerdos resueltos); 314 utilizables y 86 `no_se` |
+| Variables, línea base, 11 experimentos, dos familias de modelos | Ejecutado el 27/11/2026: AP 0,71 en la línea base y 0,90 en los mejores modelos (E09 y E11), con predicciones fuera de muestra |
+| Modelo final | **E11** (boosting con todas las variables): con probabilidad ≥ 0,75, precisión 0,95 y recall 0,69. Sin unificación automática |
+| Bitácora ([CSV](bitacora_experimentos.csv)), resultado negativo (E07), análisis de errores y conclusiones | Escritos en el notebook; pendientes de revisión del equipo |
 
 ## Cómo se conecta con la consigna
 
@@ -25,8 +26,10 @@
 
 1. Etiquetar (`etiquetas/README.md`) y consolidar: `python scripts/e2_consolidar_etiquetas.py`.
 2. Abrir `notebooks/E2-features-modelos/04_features_modelos.ipynb` con el kernel `.venv` y ejecutar todo (tarda un par de minutos).
-3. Completar a mano las celdas marcadas _completar_: resultado negativo, patrones de error, conclusiones y uso de IA.
-4. Actualizar la ficha con lo aprendido y marcar la versión `E2`.
+3. Revisar los textos del resultado negativo, los patrones de error y las conclusiones, y completar el uso de IA.
+4. Revisar la sección "Qué aprendimos" de la [ficha](../../ficha.md) y marcar la versión `E2`.
+
+Volver a ejecutar el notebook conserva los textos. **Ejecutar `scripts/generate_e2_notebook.py` los borra.**
 
 ## Decisiones de método
 
@@ -49,13 +52,16 @@
 ## Límites
 
 - El recall se mide sobre candidatos que propuso el bloqueo de la entrega 1, no sobre todos los duplicados del catálogo.
-- Con 400 pares las métricas son inestables; el mejor modelo se elige con los mismos datos con que se mide.
-- La muestra depende de la versión de Gold del 15/11/2026 (12:02 UTC). Si se regenera Gold hay que comprobar que los `id_par` sigan existiendo; `construir_features` avisa si faltan.
+- Con 314 pares utilizables las métricas son inestables; el modelo y los umbrales se eligen con los mismos datos con que se miden.
+- Quedan afuera 86 pares `no_se` (21,5 % de la muestra), que son casos difíciles. Los 40 pares de la red NEA son todos "distinta".
+- `similitud_titulo_jaccard` compara letras y no palabras.
+- La muestra se armó sobre la versión de Gold del 15/11/2026 (12:02 UTC). Gold se regeneró el 27/11/2026 y los 400 `id_par` siguen existiendo (cambian variables en 41 pares y los grupos de validación; ver [ejecución E1](../E1-ingenieria-datos/ejecucion-capas.md)). Si se vuelve a regenerar hay que comprobarlo; `construir_features` avisa si faltan.
 - No se probó nada sobre los 3,9 millones de pares: la entrega no incluye puntuar todo el catálogo.
 - Las copias fabricadas y los pares trampa automáticos de la ficha **no se implementaron** en esta entrega; la evidencia es solo el etiquetado a mano.
 
-## Uso de IA (borrador para la ficha; completar lo que verificaron)
+## Uso de IA
 
-- **En qué se usó:** un asistente de IA (Claude) exploró los datos de Gold, diseñó la muestra de etiquetado y escribió el código de `src/ml/`, los scripts `e2_*`, las pruebas y el notebook.
-- **Qué se probó:** el código tiene pruebas automáticas (`python -m unittest tests.test_e2_etiquetado tests.test_e2_modelado`) y el notebook se ejecutó de punta a punta con etiquetas inventadas, solo para comprobar que corre. Esas cifras no son resultados.
-- **Qué debe verificar el equipo por su cuenta:** _completar_ (por ejemplo: revisar una muestra de las planillas, el criterio de etiquetado, los resultados y las explicaciones).
+- **En qué se usó** (asistente de IA: Claude):
+  - Exploró los datos de Gold, diseñó la muestra de etiquetado y escribió el código de `src/ml/`, los scripts `e2_*`, las pruebas y el notebook.
+  - Ejecutó el notebook con las etiquetas finales el 27/11/2026 y revisó la solidez de los resultados.
+- **Qué se probó:** pruebas automáticas (`python -m unittest discover -s tests`; las 47 pasan al 27/11/2026). Se comparó el resultado con la resolución propuesta por la IA (314 pares) y sin esos 10 pares (307): el AP de la línea base y de los modelos cambia en 0,013 o menos. Un veredicto sí cambia: E11 contra E10 pasa de `mejora` (307) a `sin_cambio_apreciable` (314).

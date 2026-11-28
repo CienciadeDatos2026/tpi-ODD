@@ -59,6 +59,38 @@ Se comprobaron claves primarias no nulas y únicas en las cinco tablas, las ocho
 - Se corrigieron las bajas por mes de baja, el stock activo mensual y el conteo de avisos nuevos distintos con alertas de republicación.
 - Se corrigieron rutas de notebooks, métricas Silver inexistentes y consultas que confundían pares con avisos activos. Se quitó la política de sanciones sin respaldo del notebook Gold.
 
+## Correcciones del 27 de noviembre de 2026
+
+Se regeneraron Silver y Gold sobre el mismo Bronze. Las tablas de arriba conservan los conteos de la corrida del 9 y 10 de noviembre; abajo figura lo que cambió.
+
+| Error corregido | Antes | Ahora |
+|---|---:|---:|
+| Precios del historial con punto de miles leídos como decimales (`370.000` → 370) | 332.014 eventos mal leídos | 0 |
+| Altas o bajas duplicadas con precio conflictivo (consecuencia del error anterior) | 4.109 | 0 |
+| `fecha_captacion` interpretada | 0 de 476.175 | 476.175 |
+| Fecha de reclamo interpretada | 3.927 de 5.285 | 5.285 |
+| Fecha de alta de inmobiliarias del CRM interpretada | 1.765 de 2.508 | 2.508 |
+| Alertas de ambientes, dormitorios y operación sin fragmento de evidencia | 8.136 | 0 |
+| Alertas `PRECIO_TEXTUAL_FALTANTE` (el detector no funcionaba) | 0 | 3.408 |
+| Avisos en el grupo `id_grupo_propiedad` más grande | 16.612 | 345 |
+| Avisos en zona `revision_humana` en `avisos_unificados` | 837.956 | 231.542 |
+
+Otros cambios:
+
+- Las descripciones decodifican entidades HTML, incluso repetidas (101.280 avisos cambiaron).
+- Los nueve nombres de inmobiliarias de la Red NEA se vinculan con su ID del CRM cuando el nombre coincide (sin distinguir mayúsculas ni espacios) con una única inmobiliaria de Chaco o Corrientes. `silver_inmobiliarias` pasa de 2.516 a 2.508 filas. **Es un supuesto por nombre:** la planilla no trae CUIT ni otro identificador para confirmarlo.
+- Totales actuales: `flags_contradiccion` 20.007 y `resumen_inmobiliaria_mes` 31.715. `pares_candidatos` (3.940.820) y `eventos_republicacion` (5.453) conservan sus filas e identificadores; en 469 pares de la Red NEA cambia `misma_inmobiliaria_flag`.
+- Los 400 pares etiquetados siguen existiendo. Cambian variables de E2 en 41 de ellos (los 40 de la Red NEA y uno de cruce), además de los grupos de validación.
+
+Siguen sin corregir (cambian los pares candidatos): coordenadas invertidas en 6.278 avisos del sur, localidad `NaN` en 10.545 avisos del feed, comillas en los títulos del feed, similitud de títulos calculada por letras y falta de cruces catálogo–feed en CABA y de la Red NEA con las otras fuentes. Los grupos de propiedad siguen siendo heurísticos: el mayor junta 345 avisos de 206 inmobiliarias.
+
+## Uso de IA
+
+- **En qué se usó:** el 27/11/2026 un asistente de IA (Claude) revisó E1, detectó los errores de la sección anterior, escribió las correcciones y sus pruebas, regeneró Silver y Gold y comparó las salidas con las previas.
+- **Uso anterior en E1:** _completar_
+- **Qué verificó el equipo por su cuenta:** _completar_
+- **Práctica o método seguido:** _completar_
+
 ## Límites de negocio todavía pendientes
 
 - Los bloques espaciales y `id_grupo_propiedad` son heurísticos. Pueden omitir cruces entre fuentes con distintas jerarquías geográficas o agrupar unidades distintas. Falta evaluar candidatos y cobertura con una muestra etiquetada.
