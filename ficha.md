@@ -153,7 +153,7 @@ Todos los avisos pasan a un esquema común que conserva la fuente de origen y el
 2. ¿Cuántos avisos activos son la misma propiedad publicada más de una vez, y de qué fuente vienen?
 3. ¿Qué avisos tienen cantidades de ambientes o superficies contradictorias entre el título, la ficha y la descripción?
 4. ¿Qué avisos de esta semana necesitan que los revise una persona?
-5. ¿Qué dice la política de publicación sobre las sanciones y el derecho a descargo para una inmobiliaria que republica?
+5. ¿Qué inmobiliarias llegaron a riesgo de sanción ALTO, en qué mes, y cuántas de sus republicaciones de ese mes fueron dentro de los 30 días?
 
 ## 10. Qué aprendimos en E1 y E2 (actualización del 27/11/2026)
 
@@ -174,9 +174,9 @@ Todos los avisos pasan a un esquema común que conserva la fuente de origen y el
 
 ## 11. Qué aprendimos en E4 (actualización del 28/11/2026)
 
-**Qué hicimos.** Un asistente Text-to-SQL que responde en castellano sobre el modelo estrella, muestra el SQL y las filas, y se abstiene cuando los datos no alcanzan ([informe](docs/E4-text-to-sql/asistente.md)). No hicimos RAG: la política de publicación, que iba a alimentarlo (sección 8), no llegó con el paquete de datos. La pregunta 5 de la gerencia queda sin responder, y el asistente lo dice.
+**Qué hicimos.** Un asistente Text-to-SQL que responde en castellano sobre el modelo estrella, muestra el SQL y las filas, y se abstiene cuando los datos no alcanzan ([informe](docs/E4-text-to-sql/asistente.md)). No hicimos RAG: la política de publicación, que iba a alimentarlo (sección 8), no llegó con el paquete de datos. Si alguien pregunta por la política, el asistente responde que no está en los datos.
 
-**Resultados.** Sobre 25 preguntas, incluidas las cinco de la gerencia, respondió bien entre el 96 % y el 100 %, según la corrida y el modelo. Detectó siempre las preguntas sin respuesta en los datos.
+**Resultados.** Sobre 26 preguntas, incluidas las cinco de la gerencia, respondió bien entre el 96 % y el 100 %, según la corrida y el modelo. Detectó siempre las preguntas sin respuesta en los datos.
 
 **Qué cambió respecto del plan.**
 - El contexto del modelo sale del contrato de datos, que sumó un glosario del negocio y convenciones ("este mes" es julio de 2026, porque los datos terminan el 31/07).
