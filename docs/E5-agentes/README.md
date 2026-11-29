@@ -20,14 +20,14 @@ Requisitos, los mismos que E4:
 Si falta el modelo, la página lo avisa y lo entrena con un botón.
 
 **En la página:**
-1. En el panel izquierdo se elige qué hacer: **hacer una pregunta** (hay ejemplos), **simular el cierre de un mes** o **simular la llegada de avisos** de un día.
-2. Se elige con qué resolverlo: el **agente** o las **reglas fijas** (la alternativa sin IA, para comparar).
-3. **Ejecutar** muestra en vivo qué herramienta elige el agente, con qué datos y qué le devuelve cada una. Después se ven la respuesta, la tabla o el SQL que usó y las acciones que creó.
+1. En la pestaña **Agente** se elige qué hacer: **Pregunta** (hay ejemplos), **Cierre de mes** o **Avisos nuevos** de un día.
+2. Se elige con qué resolverlo: **Agente con IA** o **Reglas fijas** (la alternativa sin IA, para comparar).
+3. **Ejecutar** muestra en vivo qué herramienta elige el agente, con qué datos y qué le devuelve cada una. Después aparece el resultado, con lo más nuevo arriba: la respuesta, la tabla o el medidor, las acciones creadas y el detalle en **Cómo lo resolvió** (incluido el SQL).
 4. En **Pendientes**, una persona revisa la evidencia de cada alerta y la **aprueba o la rechaza**.
 5. En **Historial** están todas las acciones (`artifacts/e5/acciones.csv`), y se pueden descargar.
 6. En **Evaluación** está la comparación entre el agente y las reglas.
 
-**Para una demo:** en *⚙️ Demo* se borran las acciones anteriores. Con el registro vacío y los mismos pasos, todo sale de la caché: responde al instante y sin gastar cupo.
+**Para una demo:** en **Historial → Reiniciar la demo** se borran las acciones anteriores. Con el registro vacío y los mismos pasos, todo sale de la caché: responde al instante y sin gastar cupo.
 
 Evaluación: `python -m src.e5.evaluar --copiar`. Pruebas, que no usan red ni cupo: `python -m unittest tests.test_e5_agente`.
 
@@ -130,6 +130,7 @@ Con los planes gratis, el costo fue 0. La evaluación completa usa unos 73.000 t
 | Archivo | Qué hace |
 |---|---|
 | [`src/e5/app.py`](../../src/e5/app.py) | Página web (Streamlit) |
+| [`src/e5/estilo.py`](../../src/e5/estilo.py) | Apariencia: estilos y piezas visuales (el tema base está en `.streamlit/config.toml`) |
 | [`src/e5/agente.py`](../../src/e5/agente.py) | Instrucciones, disparadores y ciclo decidir → usar herramienta, con tope de pasos y traza |
 | [`src/e5/herramientas.py`](../../src/e5/herramientas.py) | Herramientas, criterio de evidencia y límites de las acciones |
 | [`src/e5/acciones.py`](../../src/e5/acciones.py) | Registro de acciones simuladas y aprobación humana |
@@ -141,5 +142,5 @@ Con los planes gratis, el costo fue 0. La evaluación completa usa unos 73.000 t
 
 ## Uso de IA
 
-- **En qué se usó** (asistente de IA: Claude, 29/11/2026): diseñó y escribió `src/e5/`, las pruebas, los casos de evaluación y la página, corrió la evaluación y redactó esta guía. Las decisiones de alcance las tomó el equipo: sin RAG, página web en lugar de consola, acciones simuladas con aprobación humana y comparación contra reglas.
+- **En qué se usó** (asistente de IA: Claude, 29/11/2026): diseñó y escribió `src/e5/`, las pruebas, los casos de evaluación y la página, corrió la evaluación y redactó esta guía. Las decisiones de alcance las tomó el equipo: sin RAG, página web en lugar de consola, acciones simuladas con aprobación humana y comparación contra reglas. Después, a pedido del equipo y a partir de una imagen de referencia, rediseñó la apariencia de la página y la probó con las reglas fijas y un registro de acciones temporal.
 - **Qué verificó el equipo:** _completar_.
