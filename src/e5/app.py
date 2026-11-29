@@ -314,11 +314,8 @@ with tab_agente:
                              ("aprobadas", res["alertas_aprobadas"], "verde")]))
     with derecha:
         E.pintar(E.mosaico([
-            E.tarjeta_tono("Tareas de revisión", res["tareas"], "Internas: no afectan a terceros", "oliva", "tarea"),
-            E.tarjeta_tono("Alertas aprobadas", res["alertas_aprobadas"], "Solo las aprueba una persona",
-                           "terracota", "alerta"),
-            E.tarjeta_tono("Avisos retenidos", res_dup["retenidos"], "Posibles duplicados: decide una persona",
-                           "niebla", "copia"),
+            E.tarjeta_tono("Tareas de revisión", res["tareas"], "oliva", "tarea"),
+            E.tarjeta_tono("Avisos retenidos", res_dup["retenidos"], "niebla", "copia"),
         ]))
 
     st.write("")
@@ -348,8 +345,7 @@ with tab_agente:
         sin_texto = disparador.tipo == "pregunta" and not disparador.texto
         c_nota, c_boton = st.columns([2.2, 1], vertical_alignment="center")
         with c_nota:
-            st.caption("El sistema decide solo si lo resuelven reglas fijas o el agente, y lo informa en el resultado. "
-                       f"Tokens del agente en esta sesión: {st.session_state.tokens:,}".replace(",", "."))
+            st.caption(f"Tokens del agente en esta sesión: {st.session_state.tokens:,}".replace(",", "."))
         with c_boton:
             ejecutar = st.button("Ejecutar", icon=":material/arrow_outward:", type="primary", width="stretch",
                                  disabled=sin_texto)
@@ -395,9 +391,6 @@ with tab_agente:
         E.pintar('<div class="titulo-seccion">Resultados <small>· lo más nuevo arriba</small></div>')
         for indice in reversed(range(len(st.session_state.corridas))):
             mostrar_corrida(st.session_state.corridas[indice], indice)
-    else:
-        E.pintar('<div class="vacio">Elegí qué querés hacer y tocá <b>Ejecutar</b>. '
-                 'Los resultados aparecen acá.</div>')
 
 with tab_pend:
     if pendientes.empty:
@@ -427,7 +420,7 @@ with tab_pend:
                 st.rerun()
 
 with tab_dup:
-    E.pintar(E.saludo("Posibles duplicados.", "Decide una persona, nunca el agente.")
+    E.pintar(E.saludo("Posibles duplicados.")
              + E.datos([("Lotes ingresados", res_dup["lotes"]), ("Pares por decidir", res_dup["pares_pendientes"]),
                         ("Avisos retenidos", res_dup["retenidos"]),
                         ("Duplicados confirmados", res_dup["duplicados_confirmados"]),

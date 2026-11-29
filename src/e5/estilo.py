@@ -34,9 +34,14 @@ header[data-testid="stHeader"] { background: transparent; }
 [data-testid="stTabs"] [role="tab"][aria-selected="true"] { background:var(--tinta); border-color:var(--tinta); color:#fff; }
 [data-testid="stTabs"] [role="tab"][aria-selected="true"] * { color:#fff; }
 [data-testid="stTabs"] [data-baseweb="tab-highlight"], [data-testid="stTabs"] [data-baseweb="tab-border"],
-[data-testid="stTabs"] .react-aria-SelectionIndicator { display:none; }
+[data-testid="stTabs"] [role="tablist"]::after, [data-testid="stTabs"] .react-aria-SelectionIndicator { display:none; }
+/* pantalla ancha: las píldoras suben a la fila de la marca (centro con centro); a la derecha si no entran centradas */
+@media (min-width:960px) { [data-testid="stTabs"] { margin-top:-48px; }
+  [data-testid="stTabs"] [role="tablist"] { justify-content:flex-end; } }
+@media (min-width:1240px) { [data-testid="stTabs"] [role="tablist"] { justify-content:center; } }
 
 /* saludo y cifra grande */
+[data-testid="stHorizontalBlock"]:has(.saludo) { margin:36px 0 28px; }
 .saludo div { font-size:clamp(1.8rem, 3.2vw, 2.7rem); line-height:1.14; letter-spacing:-.025em; }
 .saludo .uno { font-weight:600; color:var(--tinta); }
 .saludo .dos { font-weight:300; color:var(--gris); }
@@ -54,25 +59,30 @@ header[data-testid="stHeader"] { background: transparent; }
 .tramo.verde { background:linear-gradient(180deg,#e6f2d6,#f1f6e8); }
 
 /* tarjetas de color */
-.mosaico { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:16px; margin-bottom:8px; }
+.mosaico { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; margin-bottom:8px;
+  container-type:inline-size; }
 .tono { border-radius:32px; padding:22px 22px 18px; min-height:236px; display:flex; flex-direction:column;
   justify-content:space-between; color:#fff; box-shadow:0 18px 36px -22px rgba(30,30,20,.55); }
 .tono.oliva { background:radial-gradient(circle at 12% 96%, #c9da62 0, rgba(201,218,98,0) 58%),
   radial-gradient(circle at 92% 6%, #8d9c3c 0, rgba(141,156,60,0) 55%), linear-gradient(160deg,#262f10,#5d6d22); }
-.tono.terracota { background:radial-gradient(circle at 88% 8%, #d98b66 0, rgba(217,139,102,0) 60%),
-  radial-gradient(circle at 8% 92%, #d8c3c0 0, rgba(216,195,192,0) 55%), linear-gradient(160deg,#a98a86,#8c5349); }
 .tono.niebla { background:radial-gradient(circle at 85% 12%, #f4e3d3 0, rgba(244,227,211,0) 60%),
   radial-gradient(circle at 10% 90%, #e3ecd2 0, rgba(227,236,210,0) 55%), #fff; color:var(--tinta); }
 .tono .cabeza { display:flex; align-items:center; gap:12px; font-weight:500; line-height:1.2; }
 .tono .aro { width:42px; height:42px; flex:none; border-radius:50%; border:1px solid currentColor; display:grid; place-items:center; }
 .tono .valor { font-size:3.4rem; font-weight:300; line-height:1; letter-spacing:-.04em; }
-.tono .pie { font-size:.8rem; opacity:.82; }
 .tono .trama { height:18px; margin:10px 0 8px; opacity:.45;
   background-image:radial-gradient(currentColor 1.1px, transparent 1.4px); background-size:9px 9px; }
+/* tarjetas angostas: el ícono pasa arriba del título; en celular se apilan */
+@container (max-width:400px) { .tono { padding:20px 18px 16px; }
+  .tono .cabeza { flex-direction:column; align-items:flex-start; } }
+@container (max-width:280px) { .tono { padding:18px 12px 14px; border-radius:24px; }
+  .tono .cabeza { font-size:.82rem; } }
+@media (max-width:640px) { .mosaico { grid-template-columns:1fr; } }
 
 /* paneles blancos */
 .st-key-panel, [class*="st-key-corrida"], [class*="st-key-pendiente"] { background:#fff; border-radius:30px !important;
   border-color:transparent !important; padding:22px 26px !important; box-shadow:0 18px 40px -30px rgba(20,20,20,.35); }
+.st-key-panel { margin-top:32px; }
 [class*="st-key-paso"] { background:#fafaf8; border-radius:20px !important; }
 .titulo-seccion { font-size:1.15rem; font-weight:600; letter-spacing:-.01em; color:var(--tinta); }
 .titulo-seccion small { font-weight:300; color:var(--gris); font-size:1.15rem; }
@@ -158,8 +168,9 @@ def insignia(texto: str, clase: str = "") -> str:
     return f'<span class="insignia {clase}">{esc(texto)}</span>'
 
 
-def saludo(uno: str, dos: str) -> str:
-    return f'<div class="saludo"><div class="uno">{esc(uno)}</div><div class="dos">{esc(dos)}</div></div>'
+def saludo(uno: str, dos: str = "") -> str:
+    segunda = f'<div class="dos">{esc(dos)}</div>' if dos else ""
+    return f'<div class="saludo"><div class="uno">{esc(uno)}</div>{segunda}</div>'
 
 
 def cifra(numero: Any, titulo: str, detalle: str) -> str:
@@ -173,10 +184,9 @@ def tramos(items: Iterable[Tuple[str, Any, str]]) -> str:
     return f'<div class="tramos">{partes}</div>'
 
 
-def tarjeta_tono(titulo: str, valor: Any, pie: str, tono: str, nombre_icono: str) -> str:
+def tarjeta_tono(titulo: str, valor: Any, tono: str, nombre_icono: str) -> str:
     return (f'<div class="tono {tono}"><div class="cabeza"><div class="aro">{icono(nombre_icono)}</div>{esc(titulo)}</div>'
-            f'<div><div class="valor">{esc(valor)}</div><div class="trama"></div>'
-            f'<div class="pie">{esc(pie)}</div></div></div>')
+            f'<div><div class="valor">{esc(valor)}</div><div class="trama"></div></div></div>')
 
 
 def mosaico(tarjetas: Iterable[str]) -> str:
