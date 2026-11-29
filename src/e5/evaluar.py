@@ -12,7 +12,7 @@ Por caso se mide:
 Cada caso corre con un registro de acciones vacío, para que no influyan los anteriores.
 
 Uso:
-    python -m src.e5.evaluar                 # agente y reglas
+    python -m src.e5.evaluar                 # agente, reglas y modo automático
     python -m src.e5.evaluar --solo E1,A2    # algunos casos
     python -m src.e5.evaluar --copiar        # copia los resultados a docs/E5-agentes/resultados/
 """
@@ -29,6 +29,7 @@ from typing import Any, Dict, List
 import pandas as pd
 
 from src.e5.agente import Disparador, ResultadoAgente, armar_agente
+from src.e5.enrutador import EnrutadorAutomatico
 from src.e5.herramientas import ACCIONES
 from src.e5.reglas import EnrutadorReglas
 from src.utils.paths import get_project_root
@@ -83,7 +84,7 @@ def resumir(filas: List[Dict[str, Any]]) -> Dict[str, Any]:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Evalúa el agente contra el enrutador por reglas.")
     ap.add_argument("--solo", default="", help="IDs separados por coma.")
-    ap.add_argument("--sistemas", default="agente,reglas")
+    ap.add_argument("--sistemas", default="agente,reglas,automatico")
     ap.add_argument("--copiar", action="store_true", help="Copiar resultados a docs/E5-agentes/resultados/.")
     args = ap.parse_args(argv)
 
@@ -96,7 +97,7 @@ def main(argv=None) -> int:
     temporales = carpeta / "acciones_por_caso"
     shutil.rmtree(temporales, ignore_errors=True)
     agente = armar_agente()
-    sistemas = {"agente": agente, "reglas": EnrutadorReglas(agente.ctx)}
+    sistemas = {"agente": agente, "reglas": EnrutadorReglas(agente.ctx), "automatico": EnrutadorAutomatico(agente)}
 
     filas = []
     for caso in casos:
@@ -108,7 +109,7 @@ def main(argv=None) -> int:
                     "entrada": disparador.mensaje()[:120], **calificar(caso, res)}
             filas.append(fila)
             marca = "OK " if fila["correcto"] else "MAL"
-            print(f"[{marca}] {caso['id']:3} {nombre:6} {fila['herramientas'][:70]:70} alertas={fila['alertas'] or '-'} "
+            print(f"[{marca}] {caso['id']:3} {nombre:10}{fila['herramientas'][:70]:70} alertas={fila['alertas'] or '-'} "
                   f"tareas={fila['tareas']} tokens={fila['tokens']} {fila['error'][:60]} {fila['falla_herramienta']}")
     agente.ctx.ruta_acciones = None
 
@@ -119,7 +120,7 @@ def main(argv=None) -> int:
     resumen = {"fecha": dt.datetime.now().isoformat(timespec="seconds"), "casos": len(casos), **resumir(filas)}
     js = carpeta / f"resumen_{sello}.json"
     js.write_text(json.dumps(resumen, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(json.dumps({k: v for k, v in resumen.items() if k in ("agente", "reglas")}, ensure_ascii=False, indent=1))
+    print(json.dumps({k: v for k, v in resumen.items() if k in sistemas}, ensure_ascii=False, indent=1))
     if args.copiar:
         destino = get_project_root() / "docs" / "E5-agentes" / "resultados"
         destino.mkdir(parents=True, exist_ok=True)

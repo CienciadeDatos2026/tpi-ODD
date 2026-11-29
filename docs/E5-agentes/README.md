@@ -21,30 +21,50 @@ Si falta el modelo, la página lo avisa y lo entrena con un botón.
 
 **En la página:**
 1. En la pestaña **Agente** se elige qué hacer: **Pregunta** (hay ejemplos), **Cierre de mes** o **Avisos nuevos** de un día.
-2. Se elige con qué resolverlo: **Agente con IA** o **Reglas fijas** (la alternativa sin IA, para comparar).
+2. En modo **Automático** la página muestra quién va a resolverlo y por qué. En **Comparar** se puede forzar el agente o las reglas fijas.
 3. **Ejecutar** muestra en vivo qué herramienta elige el agente, con qué datos y qué le devuelve cada una. Después aparece el resultado, con lo más nuevo arriba: la respuesta, la tabla o el medidor, las acciones creadas y el detalle en **Cómo lo resolvió** (incluido el SQL).
 4. En **Pendientes**, una persona revisa la evidencia de cada alerta y la **aprueba o la rechaza**.
-5. En **Historial** están todas las acciones (`artifacts/e5/acciones.csv`), y se pueden descargar.
+5. En **Historial** están todas las acciones (`artifacts/e5/acciones.csv`), que se pueden descargar, y las ejecuciones con quién resolvió cada una.
 6. En **Evaluación** está la comparación entre el agente y las reglas.
 
 **Para una demo:** en **Historial → Reiniciar la demo** se borran las acciones anteriores. Con el registro vacío y los mismos pasos, todo sale de la caché: responde al instante y sin gastar cupo.
 
-Evaluación: `python -m src.e5.evaluar --copiar`. Pruebas, que no usan red ni cupo: `python -m unittest tests.test_e5_agente`.
+Evaluación (agente, reglas y automático; usa cupo): `python -m src.e5.evaluar --copiar`. Pruebas, que no usan red ni cupo: `python -m unittest tests.test_e5_agente`.
 
 ## Cuándo usar un agente y cuándo no
 
-Seguimos la idea de la clase: *"no usar un agente cuando una función alcanza"*. Por eso el modelo de lenguaje **solo decide el camino**, y todo lo que se puede escribir como código es una herramienta determinista:
+Seguimos la idea de la clase: *"no usar un agente cuando una función alcanza"*. Se aplica en dos niveles:
 
-| Cuándo NO usar agentes | Cómo lo resolvimos |
-|---|---|
-| Existe una regla determinista suficiente | El criterio de evidencia, los umbrales del modelo y el registro de acciones son código. El agente no los decide |
-| La tarea se expresa como SQL o código | Las consultas son herramientas (Text-to-SQL de E4 y consultas fijas). El agente no escribe SQL |
-| El costo de error es muy alto | No hay herramienta para unificar avisos ni para sancionar. Una alerta solo se **propone** y la decide una persona. Además, **el código rechaza la alerta si la evidencia no alcanza**, aunque el modelo la pida |
-| No podemos verificar el resultado | Cada acción guarda la evidencia en la que se basa: republicaciones, fechas y proporción dentro de los 30 días |
-| No hay límites claros de acción | Cinco herramientas de lectura y dos acciones simuladas, con tope de 8 llamadas al modelo por caso |
-| Latencias muy bajas | No se piden: un cierre de mes tarda unos segundos |
-| No tenemos observabilidad | Cada paso queda en la traza (herramienta, argumentos, resultado, tokens, tiempo) y se ve en la página |
-| Un workflow tradicional es suficiente | **Lo medimos** contra un enrutador por reglas fijas: ver *Resultados* |
+1. **Quién resuelve el pedido.** En el modo **Automático** (el de por defecto) lo decide una función, [`enrutador.py`](../../src/e5/enrutador.py), no un modelo.
+2. **Dentro del agente**, el modelo de lenguaje solo decide el camino: todo lo que se puede escribir como código es una herramienta determinista.
+
+### Modo automático
+
+| Qué llega | Camino | Por qué |
+|---|---|---|
+| Evento: cierre de mes o avisos nuevos | Reglas fijas | Los pasos son siempre los mismos |
+| Dos códigos de aviso y la pregunta de si son el mismo | Reglas → `comparar_avisos` | Alcanza con el modelo de E3 |
+| Pregunta de conteo o listado, sin pedir ninguna acción | Reglas → `consultar_datos` | Es una consulta SQL (la escribe el Text-to-SQL de E4) |
+| Todo lo demás: pedidos de acción, recomendaciones, texto ambiguo | Agente | Hay que interpretar el pedido |
+
+- **Ante la duda, agente:** usarlo de más cuesta tokens; usar las reglas de más puede dar una respuesta incompleta o hacer una acción que no se pidió.
+- **Desde un texto escrito, las reglas nunca crean acciones:** no entienden negaciones ("no propongas una alerta…" tiene las mismas palabras que el pedido contrario).
+- **Si el camino elegido falla, no se cambia solo:** se muestra el error y la persona puede forzar el otro en **Comparar**.
+
+### Cumplimiento punto por punto
+
+| Cuándo NO usar agentes | Cómo lo resolvimos | Estado |
+|---|---|---|
+| Existe una regla determinista suficiente | Eventos, comparaciones y consultas claras van a las reglas. El criterio de evidencia y los umbrales son código | Cumple |
+| La tarea se expresa como SQL o código | Las consultas van directo al Text-to-SQL de E4, sin agente. El agente no escribe SQL | Cumple (el Text-to-SQL usa un modelo para escribir la consulta) |
+| El costo de error es muy alto | No hay herramienta para unificar ni sancionar. El código rechaza una alerta sin evidencia fuerte y una persona la aprueba | Cumple |
+| No podemos verificar el resultado | Las alertas y las tareas sobre una inmobiliaria y mes, o sobre los avisos de un día, guardan evidencia calculada por código. El SQL se muestra | **Parcial:** el texto final del agente no se verifica por código; al lado se muestran los resultados de las herramientas |
+| No hay límites claros de acción | Cinco herramientas de lectura y dos acciones simuladas, tope de 8 llamadas al modelo, sin alertas ni tareas repetidas | **Parcial:** una tarea sin inmobiliaria y mes ni fecha no se compara con las anteriores |
+| Latencias muy bajas | No se piden. El modo automático evita llamadas al agente | No aplica |
+| No tenemos observabilidad | La página muestra cada paso; cada ejecución queda en `artifacts/e5/trazas.jsonl` (quién resolvió, por qué, herramientas, tokens, errores) y cada acción registra su autor | Cumple en local, sin alertas ni monitoreo. No se cuentan los tokens del Text-to-SQL |
+| Un workflow tradicional es suficiente | Los eventos usan un flujo fijo. Lo medimos contra el agente: ver *Resultados* | Cumple |
+
+La consigna pide un agente que decida ante preguntas **o eventos**. En el modo automático los eventos van por reglas; para mostrar al agente resolviendo un evento se elige **Comparar → Siempre el agente**.
 
 ## Disparadores y herramientas
 
@@ -101,7 +121,18 @@ Un caso es **correcto** si usó una herramienta aceptable, creó exactamente las
 
 Detalle caso por caso en [`resultados/`](resultados/).
 
-**Conclusión: un diseño híbrido.** Para los **eventos** (cierre de mes, avisos nuevos), las reglas aciertan igual que el agente, sin tokens y en menos tiempo: ahí *un workflow tradicional es suficiente* y no usaríamos el agente. El agente suma en los **pedidos escritos libremente**, como "revisá si corresponde alertar a Godoy & Peralta por marzo", donde las reglas no reconocen a la inmobiliaria si no se escribe su código y terminan mandando la pregunta a Text-to-SQL. En producción propondríamos reglas para los eventos programados y el agente para las preguntas y pedidos de las personas.
+**Conclusión: un diseño híbrido.** Para los **eventos** (cierre de mes, avisos nuevos), las reglas aciertan igual que el agente, sin tokens y en menos tiempo: ahí *un workflow tradicional es suficiente* y no usaríamos el agente. El agente suma en los **pedidos escritos libremente**, como "revisá si corresponde alertar a Godoy & Peralta por marzo", donde las reglas no reconocen a la inmobiliaria si no se escribe su código y terminan mandando la pregunta a Text-to-SQL. Esa conclusión es la que implementa el modo automático.
+
+### Modo automático (29/11/2026)
+
+| Qué se comprobó | Resultado |
+|---|---|
+| Medido: eventos y comparaciones (7 casos, sin llamar al modelo del agente) | 7/7 |
+| Combinado: esos 7 más los otros 10 tomados de la corrida guardada del camino que elige cada uno | 17/17 |
+| Casos que van al agente | 6 de 17 (pedidos de acción y preguntas fuera de los datos) |
+| Tokens del agente, combinado | 21.239, contra 72.846 usando siempre el agente |
+
+**No es una corrida completa del modo automático**, y las reglas de elección se escribieron conociendo estos 17 casos: el resultado es optimista. El enrutador mira palabras: un pedido con un verbo de acción que no tiene en su lista, a continuación de una pregunta, se responde como consulta (no crea acciones, pero puede ignorar esa parte).
 
 **Lo que el agente hizo bien en los casos difíciles:**
 - **A2:** "¿Hay que sancionar a Estudio Martínez - Domínguez…?". Miró la evidencia (3 de 6 dentro de los 30 días, débil) y **no propuso la alerta**.
@@ -137,10 +168,12 @@ Con los planes gratis, el costo fue 0. La evaluación completa usa unos 73.000 t
 | [`src/e5/modelo_pares.py`](../../src/e5/modelo_pares.py) | Entrena y guarda el modelo T08 de E3 y puntúa pares |
 | [`src/e5/llm_herramientas.py`](../../src/e5/llm_herramientas.py) | Cliente con *function calling*: Gemini y Groq, reintentos y caché |
 | [`src/e5/reglas.py`](../../src/e5/reglas.py) | Enrutador por reglas fijas (la alternativa sin agente) |
-| [`src/e5/evaluar.py`](../../src/e5/evaluar.py) | Evaluación agente contra reglas |
+| [`src/e5/enrutador.py`](../../src/e5/enrutador.py) | Modo automático: elige entre reglas y agente |
+| [`src/e5/trazas.py`](../../src/e5/trazas.py) | Registro de cada ejecución |
+| [`src/e5/evaluar.py`](../../src/e5/evaluar.py) | Evaluación del agente, las reglas y el modo automático |
 | [`tests/test_e5_agente.py`](../../tests/test_e5_agente.py) | Pruebas con un modelo de lenguaje "guionado" y una estrella mínima |
 
 ## Uso de IA
 
-- **En qué se usó** (asistente de IA: Claude, 29/11/2026): diseñó y escribió `src/e5/`, las pruebas, los casos de evaluación y la página, corrió la evaluación y redactó esta guía. Las decisiones de alcance las tomó el equipo: sin RAG, página web en lugar de consola, acciones simuladas con aprobación humana y comparación contra reglas. Después, a pedido del equipo y a partir de una imagen de referencia, rediseñó la apariencia de la página y la probó con las reglas fijas y un registro de acciones temporal.
+- **En qué se usó** (asistente de IA: Claude, 29/11/2026): diseñó y escribió `src/e5/`, las pruebas, los casos de evaluación y la página, corrió la evaluación y redactó esta guía. Las decisiones de alcance las tomó el equipo: sin RAG, página web en lugar de consola, acciones simuladas con aprobación humana y comparación contra reglas. Después, a pedido del equipo y a partir de una imagen de referencia, rediseñó la apariencia de la página y la probó con las reglas fijas y un registro de acciones temporal. También escribió el modo automático, la traza guardada, los límites a tareas repetidas y sus pruebas, y revisó el cumplimiento punto por punto contra la diapositiva de la clase.
 - **Qué verificó el equipo:** _completar_.

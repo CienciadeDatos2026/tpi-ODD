@@ -35,6 +35,7 @@ class Contexto:
     consultar: Optional[Callable[[str], Dict[str, Any]]] = None   # Text-to-SQL; se inyecta para poder probar
     puntuar: Optional[Callable[[List[str]], Any]] = None         # modelo T08; ídem
     disparador: str = ""
+    motor: str = "agente"                                         # quién decide: queda registrado en cada acción
     ruta_acciones: Any = None
     acciones_creadas: List[Dict[str, str]] = field(default_factory=list)
 
@@ -199,12 +200,19 @@ def crear_tarea_revision(ctx: Contexto, titulo: str, detalle: str, inmobiliaria:
     if inmobiliaria:
         inm = _resolver_inmobiliaria(ctx.con, inmobiliaria)
         id_inm = inm.get("id_inmobiliaria", "")
-    if fecha_avisos:  # la tarea lleva la lista de pares a revisar, calculada por código y no por el modelo
+    previa = acciones.tarea_vigente(id_inm, anio_mes, fecha_avisos, ctx.ruta_acciones)  # límite: sin repetidas
+    if previa:
+        return {"ok": False, "rechazada_por_regla": True, "error": f"Ya existe la tarea {previa['id']} para eso."}
+    # La evidencia la calcula el código, no el modelo, para que la tarea se pueda verificar.
+    if fecha_avisos:
         res = revisar_avisos_nuevos(ctx, fecha_avisos, ejemplos=PARES_EN_TAREA)
         evidencia = {"fecha": fecha_avisos, "revisar_primero": res["revisar_primero"],
                      "pares": res["ejemplos_revisar_primero"][:PARES_EN_TAREA]}
+    elif id_inm and anio_mes:
+        evidencia = _evidencia(ctx.con, id_inm, anio_mes)
     fila = acciones.registrar("tarea_revision", titulo, detalle, id_inmobiliaria=id_inm, anio_mes=anio_mes,
-                              evidencia=evidencia, disparador=ctx.disparador, ruta=ctx.ruta_acciones)
+                              evidencia=evidencia, disparador=ctx.disparador, creada_por=ctx.motor,
+                              ruta=ctx.ruta_acciones)
     ctx.acciones_creadas.append(fila)
     return {"ok": True, "id_accion": fila["id"], "estado": fila["estado"]}
 
@@ -221,11 +229,12 @@ def proponer_alerta_sancion(ctx: Contexto, inmobiliaria: str, anio_mes: str, mot
                           f"{ev['fuerza_evidencia']}. Si hace falta, crear una tarea de revisión.")}
     previa = acciones.alerta_vigente(inm["id_inmobiliaria"], anio_mes, ctx.ruta_acciones)
     if previa:
-        return {"ok": False, "error": f"Ya existe la alerta {previa['id']} ({previa['estado']}) para ese mes."}
+        return {"ok": False, "rechazada_por_regla": True,
+                "error": f"Ya existe la alerta {previa['id']} ({previa['estado']}) para ese mes."}
     titulo = f"Posible sanción a {inm['razon_social']} ({inm['id_inmobiliaria']}) por republicaciones de {anio_mes}"
     fila = acciones.registrar("alerta_sancion", titulo, motivo, id_inmobiliaria=inm["id_inmobiliaria"],
                               anio_mes=anio_mes, evidencia={k: ev[k] for k in ev if k != "hay_datos"},
-                              disparador=ctx.disparador, ruta=ctx.ruta_acciones)
+                              disparador=ctx.disparador, creada_por=ctx.motor, ruta=ctx.ruta_acciones)
     ctx.acciones_creadas.append(fila)
     return {"ok": True, "id_accion": fila["id"], "estado": fila["estado"],
             "nota": "Queda pendiente: una persona del área tiene que aprobarla o rechazarla."}

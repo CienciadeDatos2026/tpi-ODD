@@ -91,6 +91,20 @@ def alerta_vigente(id_inmobiliaria: str, anio_mes: str, ruta: Optional[Path] = N
     return df[m].iloc[0].to_dict() if m.any() else None
 
 
+def tarea_vigente(id_inmobiliaria: str, anio_mes: str, fecha_avisos: str = "",
+                  ruta: Optional[Path] = None) -> Optional[Dict[str, str]]:
+    """Tarea ya creada para esa inmobiliaria y mes, o para los avisos de esa fecha. Sin esos datos no se compara."""
+    df = listar(ruta)
+    tareas = df[df["tipo"] == "tarea_revision"]
+    if fecha_avisos:
+        m = tareas["evidencia"].str.contains(f'"fecha": "{fecha_avisos}"', regex=False)
+    elif id_inmobiliaria and anio_mes:
+        m = (tareas["id_inmobiliaria"] == id_inmobiliaria) & (tareas["anio_mes"] == anio_mes)
+    else:
+        return None
+    return tareas[m].iloc[0].to_dict() if m.any() else None
+
+
 def resumen(ruta: Optional[Path] = None) -> Dict[str, int]:
     df = listar(ruta)
     return {

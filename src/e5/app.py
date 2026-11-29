@@ -21,8 +21,9 @@ if str(RAIZ) not in sys.path:
 import pandas as pd  # noqa: E402
 import streamlit as st  # noqa: E402
 
-from src.e5 import acciones, estilo as E  # noqa: E402
+from src.e5 import acciones, estilo as E, trazas  # noqa: E402
 from src.e5.agente import Disparador, Paso, armar_agente  # noqa: E402
+from src.e5.enrutador import EnrutadorAutomatico, elegir  # noqa: E402
 from src.e5.herramientas import PROPORCION_30D_FUERTE  # noqa: E402
 from src.e5.modelo_pares import (UMBRAL_REVISAR_DESPUES, UMBRAL_REVISAR_PRIMERO, entrenar,  # noqa: E402
                                  ruta_modelo)
@@ -46,8 +47,9 @@ EJEMPLOS = {  # etiqueta corta -> pregunta completa
 }
 MODOS = {"pregunta": ":material/chat_bubble: Pregunta", "cierre_mes": ":material/calendar_month: Cierre de mes",
          "avisos_nuevos": ":material/inbox: Avisos nuevos"}
-SISTEMAS = {"agente": ":material/smart_toy: Agente con IA", "reglas": ":material/rule: Reglas fijas"}
-NOMBRES_SISTEMA = {"agente": "Agente (decide un modelo de lenguaje)", "reglas": "Reglas fijas (sin IA)"}
+SISTEMAS = {"automatico": "Automático (recomendado)", "agente": "Siempre el agente", "reglas": "Siempre reglas fijas"}
+NOMBRES_SISTEMA = {"agente": "Agente (decide un modelo de lenguaje)", "reglas": "Reglas fijas (decide el código)",
+                   "automatico": "Automático"}
 MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio"]
 ICONOS = {"consultar_datos": ":material/search:", "inmobiliarias_en_riesgo": ":material/monitoring:",
           "evidencia_inmobiliaria": ":material/receipt_long:", "comparar_avisos": ":material/compare_arrows:",
@@ -169,7 +171,8 @@ def es_salida_cruda(texto: str) -> bool:
 def mostrar_corrida(corrida: dict, indice: int) -> None:
     with st.container(border=True, key=f"corrida{indice}"):
         E.pintar(f'{E.insignia(corrida["modo"], "oscura")}<span class="meta">{E.esc(corrida["resumen"])}</span>'
-                 f'<div class="pregunta">{E.esc(corrida["entrada"])}</div>')
+                 f'<div class="pregunta">{E.esc(corrida["entrada"])}</div>'
+                 f'<div class="meta">{E.esc(corrida.get("motivo", ""))}</div>')
         if corrida["error"]:
             st.error(corrida["error"])
         herramientas = [p for p in corrida["pasos"] if p.tipo == "herramienta"]
@@ -260,19 +263,34 @@ with tab_agente:
             disparador = Disparador("avisos_nuevos", fecha=dia.isoformat())
             entrada = f"Llegaron los avisos del {dia.strftime('%d/%m/%Y')}"
 
-        c_sistema, c_boton = st.columns([3, 1], vertical_alignment="bottom")
-        with c_sistema:
-            sistema = st.segmented_control("Resolver con", list(SISTEMAS), format_func=SISTEMAS.get, default="agente",
-                                           required=True, key="sistema",
-                                           help="Las reglas fijas son la alternativa sin agente: sirven para comparar.")
+        c_ruta, c_comparar, c_boton = st.columns([2.2, 1, 1], vertical_alignment="center")
+        with c_comparar:
+            with st.popover("Comparar", icon=":material/tune:", width="stretch"):
+                sistema = st.radio("Quién resuelve", list(SISTEMAS), format_func=SISTEMAS.get, key="sistema",
+                                   help="Automático elige solo. Las otras dos fuerzan un camino para compararlos.")
+        sin_texto = disparador.tipo == "pregunta" and not disparador.texto
+        if sistema == "automatico":
+            ruta = elegir(disparador)
+            usado, motivo = ruta.sistema, f"El sistema eligió este camino porque {ruta.motivo}."
+        else:
+            usado, motivo = sistema, "Camino elegido a mano para comparar."
+        with c_ruta:
+            if sin_texto:
+                st.caption("Escribí un pedido y el sistema elige cómo resolverlo.")
+            else:
+                E.pintar(E.insignia(NOMBRES_SISTEMA[usado], "oscura" if usado == "agente" else "")
+                         + f'<div class="meta" style="margin-top:6px">{E.esc(motivo)}</div>')
         with c_boton:
             ejecutar = st.button("Ejecutar", icon=":material/arrow_outward:", type="primary", width="stretch",
-                                 disabled=disparador.tipo == "pregunta" and not disparador.texto)
-        st.caption(f"Tokens usados en esta sesión: {st.session_state.tokens:,}".replace(",", "."))
+                                 disabled=sin_texto)
+        st.caption(f"Tokens del agente en esta sesión: {st.session_state.tokens:,}".replace(",", "."))
 
     if ejecutar:
         ag = agente()
-        motor = ag if sistema == "agente" else EnrutadorReglas(ag.ctx)
+        motor = {"automatico": EnrutadorAutomatico(ag), "agente": ag, "reglas": EnrutadorReglas(ag.ctx)}[sistema]
+        modo_corrida = NOMBRES_SISTEMA[usado]
+        if sistema == "automatico":
+            modo_corrida = f"Automático → {modo_corrida}"
         with st.status("Trabajando…", expanded=True) as estado:
             def al_paso(paso: Paso) -> None:
                 mostrar_paso(paso)
@@ -285,11 +303,14 @@ with tab_agente:
             cache = all(p.desde_cache for p in r.pasos if p.tipo == "decision") and r.llamadas_modelo
             resumen = (f"{r.llamadas_modelo} llamadas al modelo · {r.tokens:,} tokens · {r.segundos} s"
                        + (" · desde la caché" if cache else "")).replace(",", ".")
+            if "consultar_datos" in r.herramientas:
+                resumen += " · la consulta SQL usa IA aparte, no contada"
             estado.update(label=f"Listo · {resumen}", state="error" if r.error else "complete", expanded=False)
+        trazas.registrar(r, usado, motivo)
         st.session_state.tokens += 0 if cache else r.tokens
-        st.session_state.corridas.append({"entrada": entrada, "modo": NOMBRES_SISTEMA[sistema], "pasos": r.pasos,
-                                          "respuesta": r.respuesta, "acciones": r.acciones, "error": r.error,
-                                          "resumen": resumen})
+        st.session_state.corridas.append({"entrada": entrada, "modo": modo_corrida, "motivo": motivo,
+                                          "pasos": r.pasos, "respuesta": r.respuesta, "acciones": r.acciones,
+                                          "error": r.error, "resumen": resumen})
         st.rerun()
 
     st.write("")
@@ -339,9 +360,18 @@ with tab_hist:
         st.download_button("Descargar el registro (CSV)", historial.to_csv(index=False).encode("utf-8"),
                            "acciones.csv", "text/csv", icon=":material/download:")
         st.caption("Las acciones son simuladas: solo se escriben en este archivo.")
+    ejecuciones = trazas.listar()
+    if ejecuciones:
+        st.write("")
+        E.pintar('<div class="titulo-seccion">Ejecuciones <small>· quién resolvió y por qué</small></div>')
+        tabla([[t["fecha"].replace("T", " "), t["disparador"], NOMBRES_SISTEMA.get(t["sistema"], t["sistema"]),
+                t["motivo"], " > ".join(t["herramientas"]) or "ninguna", t["tokens"], t["segundos"], t["error"]]
+               for t in reversed(ejecuciones[-50:])],
+              ["fecha", "disparador", "resolvió", "motivo", "herramientas", "tokens", "segundos", "error"])
+        st.caption("El detalle de cada paso queda en artifacts/e5/trazas.jsonl.")
     st.write("")
     with st.popover("Reiniciar la demo", icon=":material/restart_alt:"):
-        st.markdown("Borra el registro de acciones y los resultados de esta sesión.")
+        st.markdown("Borra el registro de acciones y los resultados de esta sesión. Las ejecuciones se conservan.")
         if st.button("Borrar todas las acciones", type="primary"):
             acciones.limpiar()
             st.session_state.corridas = []
@@ -359,7 +389,7 @@ with tab_eval:
         E.pintar(E.saludo("Agente contra reglas fijas.",
                           f"{d['casos']} casos · {d['fecha'].replace('T', ' ')}"))
         st.write("")
-        tonos = {"agente": ("oliva", "robot"), "reglas": ("niebla", "reglas")}
+        tonos = {"agente": ("oliva", "robot"), "reglas": ("niebla", "reglas"), "automatico": ("terracota", "robot")}
         E.pintar(E.mosaico(
             E.tarjeta_tono(NOMBRES_SISTEMA.get(s, s), f"{v['correctos']}/{v['casos']}",
                            f"casos correctos · {v['tokens']:,} tokens".replace(",", "."),

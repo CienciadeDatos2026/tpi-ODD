@@ -51,19 +51,23 @@ class EnrutadorReglas:
     def _decidir_inmobiliaria(self, res: ResultadoAgente, inmobiliaria: str, mes: str) -> str:
         ev = self._usar(res, "evidencia_inmobiliaria", inmobiliaria=inmobiliaria, anio_mes=mes)
         if ev.get("fuerza_evidencia") == "fuerte":
-            self._usar(res, "proponer_alerta_sancion", inmobiliaria=ev["id_inmobiliaria"], anio_mes=mes,
-                       motivo=f"{ev['republicaciones_30d']} de {ev['republicaciones_mes']} republicaciones dentro de 30 días")
-            return f"{ev['razon_social']}: evidencia fuerte, alerta propuesta (pendiente de aprobación)."
+            r = self._usar(res, "proponer_alerta_sancion", inmobiliaria=ev["id_inmobiliaria"], anio_mes=mes,
+                           motivo=f"{ev['republicaciones_30d']} de {ev['republicaciones_mes']} republicaciones "
+                                  "dentro de 30 días")
+            hecho = "alerta propuesta (pendiente de aprobación)." if r.get("ok") else r.get("error", "sin alerta.")
+            return f"{ev['razon_social']}: evidencia fuerte, {hecho}"
         if ev.get("riesgo") == "ALTO":
-            self._usar(res, "crear_tarea_revision", titulo=f"Revisar republicaciones de {ev['razon_social']}",
-                       detalle=f"Riesgo ALTO con evidencia débil en {mes}", inmobiliaria=ev["id_inmobiliaria"],
-                       anio_mes=mes)
-            return f"{ev['razon_social']}: evidencia débil, tarea de revisión creada."
+            r = self._usar(res, "crear_tarea_revision", titulo=f"Revisar republicaciones de {ev['razon_social']}",
+                           detalle=f"Riesgo ALTO con evidencia débil en {mes}", inmobiliaria=ev["id_inmobiliaria"],
+                           anio_mes=mes)
+            hecho = "tarea de revisión creada." if r.get("ok") else r.get("error", "sin tarea.")
+            return f"{ev['razon_social']}: evidencia débil, {hecho}"
         return f"{ev.get('razon_social', inmobiliaria)}: no corresponde una alerta (riesgo {ev.get('riesgo')})."
 
     def ejecutar(self, disparador: Disparador, al_paso=None) -> ResultadoAgente:
         inicio = time.time()
         self.ctx.disparador = disparador.etiqueta() + " (reglas)"
+        self.ctx.motor = "reglas"
         self.ctx.acciones_creadas = []
         res = ResultadoAgente(disparador)
         if disparador.tipo == "cierre_mes":

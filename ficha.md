@@ -193,6 +193,7 @@ Todos los avisos pasan a un esquema común que conserva la fuente de origen y el
 **Resultados.** En 17 casos, el agente acertó los 17 y no propuso ninguna alerta indebida. Un enrutador por reglas fijas acertó 14: lo mismo en los eventos, sin gastar tokens, pero falló en los pedidos escritos libremente ("revisá si corresponde alertar a Godoy & Peralta por marzo").
 
 **Qué cambió respecto del plan.**
+- Sumamos un modo automático: una función elige entre las reglas y el agente, y ante la duda usa el agente ([criterio](docs/E5-agentes/README.md#modo-automático)).
 - El agente quedó para lo que no se puede programar de antemano: entender pedidos escritos por personas. Para los eventos programados alcanza un flujo fijo, como sugiere la idea de no usar un agente cuando una función alcanza.
 - Una pregunta de la sección 7 ("¿qué distingue una republicación legítima?") tomó forma de criterio provisorio: evidencia fuerte si al menos el 80 % de las republicaciones del mes ocurren dentro de los 30 días. Tiene que validarlo el área.
 

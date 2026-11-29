@@ -116,6 +116,7 @@ class Agente:
         """Corre el ciclo decidir → usar herramienta → decidir, hasta responder o llegar al tope de pasos."""
         inicio = time.time()
         self.ctx.disparador = disparador.etiqueta()
+        self.ctx.motor = "agente"
         self.ctx.acciones_creadas = []
         res = ResultadoAgente(disparador)
         mensajes: List[Dict[str, Any]] = [{"role": "system", "content": SISTEMA},

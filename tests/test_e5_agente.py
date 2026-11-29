@@ -11,9 +11,10 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 
-from src.e5 import acciones
+from src.e5 import acciones, trazas
 from src.e5 import herramientas as H
 from src.e5.agente import Agente, Disparador
+from src.e5.enrutador import EnrutadorAutomatico, elegir
 from src.e5.evaluar import calificar, cargar_casos
 from src.e5.llm_herramientas import ClienteHerramientas, ProveedorChat, RespuestaChat
 from src.e5.reglas import EnrutadorReglas, _mes
@@ -187,6 +188,80 @@ class ReglasTests(BaseE5):
 
     def test_meses(self):
         self.assertEqual((_mes("en abril de 2026"), _mes("2026-03"), _mes("sin mes")), ("2026-04", "2026-03", ""))
+
+
+class EnrutadorAutomaticoTests(BaseE5):
+    def camino(self, texto):
+        return elegir(Disparador("pregunta", texto=texto)).sistema
+
+    def test_casos_de_la_evaluacion(self):
+        # Solo los pedidos de acción y las preguntas fuera de los datos necesitan al agente.
+        al_agente = {"N1", "N2", "A1", "A2", "A3", "A4"}
+        for c in cargar_casos():
+            esperado = "agente" if c["id"] in al_agente else "reglas"
+            self.assertEqual(elegir(Disparador(**c["disparador"])).sistema, esperado, c["id"])
+
+    def test_ante_la_duda_va_al_agente(self):
+        for texto in (
+                "No propongas una alerta para INM-02410 por abril de 2026.",
+                "¿Los avisos 419433 y 419434 son la misma propiedad? Si lo son, creá una tarea.",
+                "¿Qué inmobiliarias republicaron más de cinco avisos este mes? Alertalas.",
+                "¿Cuántas republicaciones tuvo INM-02410 y qué hacemos?",
+                "¿Cuántos avisos cuestan entre 100000 y 200000 dólares?",
+                "¿Cuántas alertas de sanción corresponden a INM-02410 en abril de 2026?",
+                "¿Qué inmobiliarias sancionamos este mes?",
+                "¿Qué pasa con Godoy & Peralta?",
+                "¿Los avisos 419433, 419434 y 419435 son la misma propiedad?"):
+            self.assertEqual(self.camino(texto), "agente", texto)
+
+    def test_consultas_claras_van_a_las_reglas(self):
+        for texto in ("¿Qué avisos de esta semana necesitan que los revise una persona?",
+                      "¿Cuántas alertas de contradicción hay por región?",
+                      "¿Cuántas republicaciones tuvo INM-02410 en abril de 2026?"):
+            self.assertEqual(self.camino(texto), "reglas", texto)
+
+    def test_un_evento_no_llama_al_modelo(self):
+        llm = GuionLLM([])  # si se llamara al modelo, fallaría por guion vacío
+        r = EnrutadorAutomatico(Agente(self.ctx, llm)).ejecutar(Disparador("cierre_mes", mes="2026-04"))
+        self.assertEqual((r.llamadas_modelo, llm.recibidos, r.error), (0, [], None))
+        self.assertEqual({a["creada_por"] for a in r.acciones}, {"reglas"})
+
+    def test_un_pedido_de_accion_usa_el_agente(self):
+        llm = GuionLLM([{"role": "assistant", "content": "Listo."}])
+        r = EnrutadorAutomatico(Agente(self.ctx, llm)).ejecutar(Disparador("pregunta", texto="Alertá a INM-1"))
+        self.assertEqual(r.llamadas_modelo, 1)
+
+
+class LimitesYObservabilidadTests(BaseE5):
+    def test_no_repite_tareas_ni_dice_que_las_creo(self):
+        reglas = EnrutadorReglas(self.ctx)
+        reglas.ejecutar(Disparador("cierre_mes", mes="2026-04"))
+        otra = reglas.ejecutar(Disparador("cierre_mes", mes="2026-04"))
+        self.assertEqual(otra.acciones, [])
+        self.assertIn("Ya existe", otra.respuesta)
+        self.assertNotIn("creada", otra.respuesta)
+        self.assertEqual(len(acciones.listar(self.ruta)), 2)
+
+    def test_una_tarea_por_fecha_de_avisos(self):
+        primera = H.crear_tarea_revision(self.ctx, "t", "d", fecha_avisos="2026-04-05")
+        segunda = H.crear_tarea_revision(self.ctx, "otro título", "d", fecha_avisos="2026-04-05")
+        self.assertEqual((primera["ok"], segunda["ok"]), (True, False))
+
+    def test_la_tarea_guarda_evidencia_y_autor(self):
+        H.crear_tarea_revision(self.ctx, "t", "d", inmobiliaria="INM-2", anio_mes="2026-04")
+        fila = acciones.listar(self.ruta).iloc[0]
+        self.assertEqual(json.loads(fila["evidencia"])["republicaciones_30d"], 3)
+        self.assertEqual(fila["creada_por"], "agente")
+
+    def test_traza_guardada(self):
+        destino = self.ruta.with_name("trazas.jsonl")
+        r = EnrutadorReglas(self.ctx).ejecutar(Disparador("cierre_mes", mes="2026-04"))
+        trazas.registrar(r, "reglas", "es un evento", ruta=destino)
+        trazas.registrar(r, "reglas", "es un evento", ruta=destino)
+        guardadas = trazas.listar(destino)
+        self.assertEqual(len(guardadas), 2)
+        self.assertEqual(guardadas[0]["herramientas"], r.herramientas)
+        self.assertEqual(guardadas[0]["acciones"], [a["id"] for a in r.acciones])
 
 
 class ClienteTests(unittest.TestCase):
