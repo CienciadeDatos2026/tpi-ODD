@@ -1,0 +1,14 @@
+# Tema de la app del agente (E5). Streamlit lo lee al correr desde la raíz del repo.
+[theme]
+base = "dark"
+primaryColor = "#F5B301"
+backgroundColor = "#0E1628"
+secondaryBackgroundColor = "#17223A"
+textColor = "#E8ECF4"
+font = "sans serif"
+
+[server]
+headless = false
+
+[browser]
+gatherUsageStats = false

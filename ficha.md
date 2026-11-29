@@ -186,6 +186,18 @@ Todos los avisos pasan a un esquema común que conserva la fuente de origen y el
 
 **Pendiente.** Sumar preguntas reales del área al conjunto de prueba, y el RAG cuando se publique la política.
 
+## 12. Qué aprendimos en E5 (actualización del 29/11/2026)
+
+**Qué hicimos.** Un agente para el área de catálogo ([guía](docs/E5-agentes/README.md)). Ante una pregunta o un evento (el cierre de un mes, la llegada de avisos) decide si usa el asistente Text-to-SQL de E4 o el modelo de duplicados de E3, y propone tareas de revisión o alertas de posible sanción. Las alertas quedan pendientes hasta que una persona las aprueba, y el código las rechaza si la evidencia no alcanza. No unifica avisos ni sanciona. Se usa desde una página web local.
+
+**Resultados.** En 17 casos, el agente acertó los 17 y no propuso ninguna alerta indebida. Un enrutador por reglas fijas acertó 14: lo mismo en los eventos, sin gastar tokens, pero falló en los pedidos escritos libremente ("revisá si corresponde alertar a Godoy & Peralta por marzo").
+
+**Qué cambió respecto del plan.**
+- El agente quedó para lo que no se puede programar de antemano: entender pedidos escritos por personas. Para los eventos programados alcanza un flujo fijo, como sugiere la idea de no usar un agente cuando una función alcanza.
+- Una pregunta de la sección 7 ("¿qué distingue una republicación legítima?") tomó forma de criterio provisorio: evidencia fuerte si al menos el 80 % de las republicaciones del mes ocurren dentro de los 30 días. Tiene que validarlo el área.
+
+**Pendiente.** Validar el criterio de evidencia con el área, y sumar casos reales a la evaluación.
+
 ---
 
 ## Diagrama de flujo de datos

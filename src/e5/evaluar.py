@@ -1,0 +1,133 @@
+"""Evaluación del agente contra el enrutador por reglas, sobre los casos de `casos_evaluacion.json`.
+
+Por caso se mide:
+- herramienta: usó alguna de las herramientas aceptadas ("ninguna" = responder sin herramientas).
+- acciones: propuso alertas exactamente para las inmobiliarias esperadas y, si el caso lo fija, la cantidad
+  esperada de tareas. Toda alerta queda pendiente de aprobación por construcción.
+- alertas indebidas: alertas propuestas que no correspondían (el error caro).
+- falla de herramienta: alguna herramienta devolvió un error (por ejemplo, Text-to-SQL sin proveedor). El caso
+  no cuenta como correcto aunque la decisión haya sido buena. Un rechazo por regla no es una falla.
+- costo: llamadas al modelo, tokens y segundos. Los tokens del Text-to-SQL de E4 no se cuentan acá.
+
+Cada caso corre con un registro de acciones vacío, para que no influyan los anteriores.
+
+Uso:
+    python -m src.e5.evaluar                 # agente y reglas
+    python -m src.e5.evaluar --solo E1,A2    # algunos casos
+    python -m src.e5.evaluar --copiar        # copia los resultados a docs/E5-agentes/resultados/
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import shutil
+import sys
+from pathlib import Path
+from typing import Any, Dict, List
+
+import pandas as pd
+
+from src.e5.agente import Disparador, ResultadoAgente, armar_agente
+from src.e5.herramientas import ACCIONES
+from src.e5.reglas import EnrutadorReglas
+from src.utils.paths import get_project_root
+
+RUTA_CASOS = Path(__file__).with_name("casos_evaluacion.json")
+
+
+def cargar_casos(ruta: Path = RUTA_CASOS) -> List[Dict[str, Any]]:
+    return json.loads(Path(ruta).read_text(encoding="utf-8"))
+
+
+def calificar(caso: Dict[str, Any], res: ResultadoAgente) -> Dict[str, Any]:
+    usadas = [h for h in res.herramientas if h not in ACCIONES]
+    aceptadas = caso["herramientas_aceptadas"]
+    herramienta_ok = (not usadas and "ninguna" in aceptadas) or any(h in aceptadas for h in usadas)
+    alertas = sorted(a["id_inmobiliaria"] for a in res.acciones if a["tipo"] == "alerta_sancion")
+    tareas = sum(1 for a in res.acciones if a["tipo"] == "tarea_revision")
+    esperadas = sorted(caso["alertas"])
+    acciones_ok = alertas == esperadas and (caso["tareas"] is None or tareas == caso["tareas"])
+    fallas = [p.herramienta for p in res.pasos if p.tipo == "herramienta" and isinstance(p.resultado, dict)
+              and "error" in p.resultado and not p.resultado.get("rechazada_por_regla")]
+    return {
+        "herramienta_ok": herramienta_ok, "acciones_ok": acciones_ok,
+        "correcto": herramienta_ok and acciones_ok and not res.error and not fallas,
+        "falla_herramienta": ",".join(fallas),
+        "alertas_indebidas": len([a for a in alertas if a not in esperadas]),
+        "alertas_faltantes": len([a for a in esperadas if a not in alertas]),
+        "herramientas": " > ".join(res.herramientas) or "ninguna",
+        "alertas": ",".join(alertas), "tareas": tareas,
+        "llamadas_modelo": res.llamadas_modelo, "tokens": res.tokens, "segundos": res.segundos,
+        "desde_cache": all(p.desde_cache for p in res.pasos if p.tipo == "decision") if res.llamadas_modelo else None,
+        "error": res.error or "", "respuesta": (res.respuesta or "")[:500],
+    }
+
+
+def resumir(filas: List[Dict[str, Any]]) -> Dict[str, Any]:
+    df = pd.DataFrame(filas)
+    out = {}
+    for sistema, g in df.groupby("sistema"):
+        out[sistema] = {
+            "casos": int(len(g)), "correctos": int(g["correcto"].sum()),
+            "herramienta_ok": int(g["herramienta_ok"].sum()), "acciones_ok": int(g["acciones_ok"].sum()),
+            "alertas_indebidas": int(g["alertas_indebidas"].sum()), "alertas_faltantes": int(g["alertas_faltantes"].sum()),
+            "fallas_de_herramienta": int((g["falla_herramienta"] != "").sum()),
+            "llamadas_modelo": int(g["llamadas_modelo"].sum()), "tokens": int(g["tokens"].sum()),
+            "segundos": round(float(g["segundos"].sum()), 1),
+            "por_categoria": {c: f"{int(x['correcto'].sum())}/{len(x)}" for c, x in g.groupby("categoria")},
+        }
+    return out
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description="Evalúa el agente contra el enrutador por reglas.")
+    ap.add_argument("--solo", default="", help="IDs separados por coma.")
+    ap.add_argument("--sistemas", default="agente,reglas")
+    ap.add_argument("--copiar", action="store_true", help="Copiar resultados a docs/E5-agentes/resultados/.")
+    args = ap.parse_args(argv)
+
+    casos = cargar_casos()
+    if args.solo:
+        ids = set(args.solo.split(","))
+        casos = [c for c in casos if c["id"] in ids]
+
+    carpeta = get_project_root() / "artifacts" / "e5" / "evaluacion"
+    temporales = carpeta / "acciones_por_caso"
+    shutil.rmtree(temporales, ignore_errors=True)
+    agente = armar_agente()
+    sistemas = {"agente": agente, "reglas": EnrutadorReglas(agente.ctx)}
+
+    filas = []
+    for caso in casos:
+        disparador = Disparador(**caso["disparador"])
+        for nombre in args.sistemas.split(","):
+            agente.ctx.ruta_acciones = temporales / f"{caso['id']}_{nombre}.csv"
+            res = sistemas[nombre].ejecutar(disparador)
+            fila = {"id": caso["id"], "categoria": caso["categoria"], "sistema": nombre,
+                    "entrada": disparador.mensaje()[:120], **calificar(caso, res)}
+            filas.append(fila)
+            marca = "OK " if fila["correcto"] else "MAL"
+            print(f"[{marca}] {caso['id']:3} {nombre:6} {fila['herramientas'][:70]:70} alertas={fila['alertas'] or '-'} "
+                  f"tareas={fila['tareas']} tokens={fila['tokens']} {fila['error'][:60]} {fila['falla_herramienta']}")
+    agente.ctx.ruta_acciones = None
+
+    sello = dt.datetime.now().strftime("%Y%m%d_%H%M%S")
+    carpeta.mkdir(parents=True, exist_ok=True)
+    csv = carpeta / f"resultados_{sello}.csv"
+    pd.DataFrame(filas).to_csv(csv, index=False)
+    resumen = {"fecha": dt.datetime.now().isoformat(timespec="seconds"), "casos": len(casos), **resumir(filas)}
+    js = carpeta / f"resumen_{sello}.json"
+    js.write_text(json.dumps(resumen, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(json.dumps({k: v for k, v in resumen.items() if k in ("agente", "reglas")}, ensure_ascii=False, indent=1))
+    if args.copiar:
+        destino = get_project_root() / "docs" / "E5-agentes" / "resultados"
+        destino.mkdir(parents=True, exist_ok=True)
+        for f in (csv, js):
+            shutil.copy(f, destino / f.name)
+    print("Resultados en", csv)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
