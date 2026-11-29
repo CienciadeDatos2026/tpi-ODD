@@ -1,10 +1,12 @@
 """Registro de acciones simuladas del agente: se escriben en un archivo, no se ejecuta nada real.
 
-Hay dos tipos:
+Hay tres tipos:
 - `tarea_revision`: una tarea para que el equipo revise avisos o una inmobiliaria. No tiene consecuencias
   fuera del área, así que se registra como `ejecutada`.
 - `alerta_sancion`: una alerta de posible sanción a una inmobiliaria. Tiene consecuencias, así que queda
   `pendiente_aprobacion` hasta que una persona la aprueba o la rechaza.
+- `notificacion_descargo`: cuando una persona aprueba una alerta, se notifica a la inmobiliaria y se abre el plazo
+  de descargo (derecho a descargo de la situación). No hay sanción directa. La crea la aprobación, no el agente.
 
 Unificar avisos no es una acción disponible: es irreversible y E3 no alcanza la precisión pedida.
 """
@@ -20,7 +22,8 @@ import pandas as pd
 
 from src.utils.paths import get_project_root
 
-TIPOS = {"tarea_revision": "ejecutada", "alerta_sancion": "pendiente_aprobacion"}
+TIPOS = {"tarea_revision": "ejecutada", "alerta_sancion": "pendiente_aprobacion",
+         "notificacion_descargo": "ejecutada"}
 COLUMNAS = ["id", "fecha", "tipo", "estado", "titulo", "detalle", "id_inmobiliaria", "anio_mes", "evidencia",
             "disparador", "creada_por", "resuelta_por", "fecha_resolucion", "comentario"]
 
@@ -75,7 +78,16 @@ def resolver(id_accion: str, aprobar: bool, persona: str = "persona del área", 
     df.loc[i, ["estado", "resuelta_por", "fecha_resolucion", "comentario"]] = [
         "aprobada" if aprobar else "rechazada", persona, _ahora(), comentario]
     _guardar(df, ruta)
-    return df.loc[i].to_dict()
+    resuelta = df.loc[i].to_dict()
+    if aprobar and resuelta["tipo"] == "alerta_sancion":
+        from src.e5.criterios import parametro
+        plazo = parametro("plazo_descargo_dias")
+        registrar("notificacion_descargo", f"Notificación y plazo de descargo · alerta #{resuelta['id']}",
+                  f"Se notifica a la inmobiliaria la alerta #{resuelta['id']} y se abre un plazo de {plazo} días para "
+                  "su descargo. No hay sanción directa.", id_inmobiliaria=resuelta["id_inmobiliaria"],
+                  anio_mes=resuelta["anio_mes"], evidencia={"alerta": resuelta["id"], "plazo_dias": plazo},
+                  disparador=f"aprobación de la alerta #{resuelta['id']}", creada_por=persona, ruta=ruta)
+    return resuelta
 
 
 def pendientes(ruta: Optional[Path] = None) -> pd.DataFrame:
@@ -92,11 +104,14 @@ def alerta_vigente(id_inmobiliaria: str, anio_mes: str, ruta: Optional[Path] = N
 
 
 def tarea_vigente(id_inmobiliaria: str, anio_mes: str, fecha_avisos: str = "",
-                  ruta: Optional[Path] = None) -> Optional[Dict[str, str]]:
-    """Tarea ya creada para esa inmobiliaria y mes, o para los avisos de esa fecha. Sin esos datos no se compara."""
+                  ruta: Optional[Path] = None, seguimiento_mes: str = "") -> Optional[Dict[str, str]]:
+    """Tarea ya creada para esa inmobiliaria y mes, para los avisos de esa fecha o de seguimiento de ese mes.
+    Sin esos datos no se compara."""
     df = listar(ruta)
     tareas = df[df["tipo"] == "tarea_revision"]
-    if fecha_avisos:
+    if seguimiento_mes:
+        m = tareas["evidencia"].str.contains(f'"seguimiento_mes": "{seguimiento_mes}"', regex=False)
+    elif fecha_avisos:
         m = tareas["evidencia"].str.contains(f'"fecha": "{fecha_avisos}"', regex=False)
     elif id_inmobiliaria and anio_mes:
         m = (tareas["id_inmobiliaria"] == id_inmobiliaria) & (tareas["anio_mes"] == anio_mes)
@@ -112,6 +127,7 @@ def resumen(ruta: Optional[Path] = None) -> Dict[str, int]:
         "alertas_aprobadas": int(((df["tipo"] == "alerta_sancion") & (df["estado"] == "aprobada")).sum()),
         "alertas_rechazadas": int(((df["tipo"] == "alerta_sancion") & (df["estado"] == "rechazada")).sum()),
         "tareas": int((df["tipo"] == "tarea_revision").sum()),
+        "notificaciones": int((df["tipo"] == "notificacion_descargo").sum()),
     }
 
 

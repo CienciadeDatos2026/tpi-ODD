@@ -11,7 +11,7 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 
-from src.e5 import acciones, trazas
+from src.e5 import acciones, duplicados, trazas
 from src.e5 import herramientas as H
 from src.e5.agente import Agente, Disparador
 from src.e5.enrutador import EnrutadorAutomatico, elegir
@@ -36,8 +36,9 @@ def estrella_minima() -> duckdb.DuckDBPyConnection:
     con.execute("""CREATE TABLE dim_fecha AS SELECT * FROM (VALUES
         (20260405, DATE '2026-04-05', '2026-04'), (20260310, DATE '2026-03-10', '2026-03'))
         t(id_fecha, fecha, anio_mes)""")
-    con.execute("""CREATE TABLE dim_aviso AS SELECT * FROM (VALUES ('A1', 'FD-0000001'), ('A2', 'FD-0000002'))
-        t(id_aviso, id_origen)""")
+    con.execute("""CREATE TABLE dim_aviso AS SELECT * FROM (VALUES
+        ('A1', 'FD-0000001', 20260310, 'INM-1'), ('A2', 'FD-0000002', 20260405, 'INM-1'))
+        t(id_aviso, id_origen, id_fecha_alta, id_inmobiliaria)""")
     con.execute("""CREATE TABLE fact_republicacion AS SELECT * FROM (VALUES
         ('INM-1', 'A1', 20260310, 20260405, 26, TRUE)) t(id_inmobiliaria, id_aviso, id_fecha_baja, id_fecha_alta,
         dias_transcurridos, dentro_ventana_30d)""")
@@ -71,7 +72,8 @@ class BaseE5(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.ruta = Path(self.tmp.name) / "acciones.csv"
-        self.ctx = H.Contexto(con=estrella_minima(), ruta_acciones=self.ruta,
+        self.dup = Path(self.tmp.name) / "duplicados"
+        self.ctx = H.Contexto(con=estrella_minima(), ruta_acciones=self.ruta, carpeta_duplicados=self.dup,
                               consultar=lambda p: {"respondible": True, "sql": "SELECT 1", "filas": [[1]]},
                               puntuar=lambda ids: pd.Series([0.9] * len(ids), index=ids))
 
@@ -196,7 +198,7 @@ class EnrutadorAutomaticoTests(BaseE5):
 
     def test_casos_de_la_evaluacion(self):
         # Solo los pedidos de acción y las preguntas fuera de los datos necesitan al agente.
-        al_agente = {"N1", "N2", "A1", "A2", "A3", "A4"}
+        al_agente = {"N1", "N2", "A1", "A2", "A3", "A4", "X1", "X2", "X3", "X4", "X5", "X6", "D1", "D2", "D3"}
         for c in cargar_casos():
             esperado = "agente" if c["id"] in al_agente else "reglas"
             self.assertEqual(elegir(Disparador(**c["disparador"])).sistema, esperado, c["id"])
@@ -264,6 +266,154 @@ class LimitesYObservabilidadTests(BaseE5):
         self.assertEqual(guardadas[0]["acciones"], [a["id"] for a in r.acciones])
 
 
+class MatrizDeCriteriosTests(BaseE5):
+    """La matriz decide el nivel; el agente no lo calcula."""
+
+    def hist(self, *riesgos):
+        meses = ["2025-11", "2025-12", "2026-01", "2026-02", "2026-03", "2026-04"]
+        return [{"anio_mes": m, "riesgo": r} for m, r in zip(meses, riesgos)]
+
+    def test_niveles(self):
+        from src.e5.criterios import clasificar
+        casos = [
+            ("BAJO", 0.0, self.hist("BAJO", "BAJO", "BAJO", "BAJO", "BAJO", "BAJO"), "C0"),
+            ("MEDIO", 0.0, self.hist("BAJO", "BAJO", "BAJO", "BAJO", "BAJO", "MEDIO"), "C0"),   # MEDIO aislado
+            ("MEDIO", 0.0, self.hist("BAJO", "MEDIO", "BAJO", "MEDIO", "BAJO", "MEDIO"), "C1"),  # reiterado
+            ("ALTO", 0.5, self.hist("BAJO", "BAJO", "BAJO", "BAJO", "BAJO", "ALTO"), "C2"),     # evidencia débil
+            ("ALTO", 1.0, self.hist("BAJO", "BAJO", "BAJO", "BAJO", "BAJO", "ALTO"), "C3"),     # evidencia fuerte
+            ("ALTO", 1.0, self.hist("BAJO", "BAJO", "BAJO", "BAJO", "MEDIO", "ALTO"), "C4"),    # reincidencia
+            ("ALTO", 1.0, self.hist("MEDIO", "BAJO", "BAJO", "BAJO", "BAJO", "ALTO"), "C3"),    # fuera de los 3 meses
+        ]
+        for riesgo, proporcion, hist, esperado in casos:
+            self.assertEqual(clasificar(riesgo, proporcion, hist, "2026-04")["codigo"], esperado, (riesgo, hist))
+
+    def test_la_alerta_cita_el_criterio_y_rechaza_c2(self):
+        rechazo = H.proponer_alerta_sancion(self.ctx, "INM-2", "2026-04", "x")
+        self.assertIn("C2", rechazo["error"])
+        ok = H.proponer_alerta_sancion(self.ctx, "INM-1", "2026-04", "x")
+        self.assertEqual(ok["criterio"], "C3")
+        self.assertIn("C3", acciones.listar(self.ruta).iloc[0]["titulo"])
+
+    def test_reincidencia_y_seguimiento_en_el_cierre(self):
+        # INM-1 tuvo MEDIO en marzo (reincidencia -> C4); INM-3 tiene MEDIO reiterado (seguimiento C1).
+        self.ctx.con.execute("""INSERT INTO fact_inmobiliaria_mes VALUES
+            ('INM-1', '2026-03', 3, 1, 0, 'MEDIO', 5), ('INM-3', '2026-02', 2, 1, 0, 'MEDIO', 5),
+            ('INM-3', '2026-03', 2, 1, 0, 'MEDIO', 5)""")
+        self.ctx.con.execute("UPDATE fact_inmobiliaria_mes SET nivel_riesgo_sancion = 'MEDIO' "
+                             "WHERE id_inmobiliaria = 'INM-3' AND anio_mes = '2026-04'")
+        self.assertEqual(H.evidencia_inmobiliaria(self.ctx, "INM-1", "2026-04")["criterio"]["codigo"], "C4")
+        r = EnrutadorReglas(self.ctx).ejecutar(Disparador("cierre_mes", mes="2026-04"))
+        tipos = sorted((a["tipo"], a["id_inmobiliaria"]) for a in r.acciones)
+        self.assertEqual(tipos, [("alerta_sancion", "INM-1"), ("tarea_revision", ""), ("tarea_revision", "INM-2")])
+        seguimiento = json.loads(next(a for a in r.acciones if a["id_inmobiliaria"] == "")["evidencia"])
+        self.assertEqual([i["id_inmobiliaria"] for i in seguimiento["inmobiliarias"]], ["INM-3"])
+        otra = H.crear_tarea_revision(self.ctx, "t", "d", seguimiento_mes="2026-04")
+        self.assertFalse(otra["ok"], "la tarea de seguimiento del mes no se repite")
+
+    def test_aprobar_abre_el_descargo_y_rechazar_no(self):
+        a = acciones.registrar("alerta_sancion", "a", id_inmobiliaria="INM-1", anio_mes="2026-04", ruta=self.ruta)
+        b = acciones.registrar("alerta_sancion", "b", id_inmobiliaria="INM-2", anio_mes="2026-04", ruta=self.ruta)
+        acciones.resolver(a["id"], aprobar=True, ruta=self.ruta)
+        acciones.resolver(b["id"], aprobar=False, ruta=self.ruta)
+        notificaciones = acciones.listar(self.ruta).query("tipo == 'notificacion_descargo'")
+        self.assertEqual(list(notificaciones["id_inmobiliaria"]), ["INM-1"])
+        self.assertEqual(notificaciones.iloc[0]["estado"], "ejecutada")
+
+
+class VerificacionDeLaRespuestaTests(BaseE5):
+    """Si el texto final dice que hizo una acción que no se registró, se le pide al modelo que la haga o corrija."""
+
+    def test_si_dice_que_creo_una_tarea_y_no_la_creo_se_corrige(self):
+        llm = GuionLLM([
+            {"role": "assistant", "content": "Listo, he creado la tarea de revisión."},
+            {"role": "assistant", "content": "", "tool_calls": [llamada("crear_tarea_revision", titulo="t", detalle="d")]},
+            {"role": "assistant", "content": "Creé la tarea 1."},
+        ])
+        r = Agente(self.ctx, llm).ejecutar(Disparador("pregunta", texto="Creá una tarea"))
+        self.assertEqual(len(r.acciones), 1)
+        self.assertIn("verificacion", [p.tipo for p in r.pasos])
+        self.assertEqual(r.advertencia, "")
+
+    def test_si_insiste_queda_marcada(self):
+        llm = GuionLLM([{"role": "assistant", "content": "He creado la tarea."}] * 2)
+        r = Agente(self.ctx, llm).ejecutar(Disparador("pregunta", texto="Creá una tarea"))
+        self.assertEqual(r.acciones, [])
+        self.assertTrue(r.advertencia)
+
+    def test_una_respuesta_sin_acciones_no_se_toca(self):
+        llm = GuionLLM([{"role": "assistant", "content": "No corresponde proponer una alerta: queda en C2."}])
+        r = Agente(self.ctx, llm).ejecutar(Disparador("pregunta", texto="¿Hay que alertar?"))
+        self.assertEqual((r.llamadas_modelo, r.advertencia), (1, ""))
+
+
+class RevisionDeDuplicadosTests(BaseE5):
+    """Al ingresar un lote el código retiene los posibles duplicados; decide una persona, nunca el agente."""
+
+    def test_ingresar_retiene_y_no_repite(self):
+        r = H.ingresar_avisos_nuevos(self.ctx, "2026-04-05")
+        self.assertEqual((r["avisos_del_lote"], r["retenidos"], r["ya_ingresado"]), (1, 1, False))
+        self.assertEqual(r["ejemplos_retenidos"][0], {"aviso_nuevo": "FD-0000002", "parecido_a": "FD-0000001",
+                                                      "probabilidad": 0.9})
+        self.assertTrue(H.ingresar_avisos_nuevos(self.ctx, "2026-04-05")["ya_ingresado"])
+        self.assertEqual(len(duplicados.cola(self.dup)), 1, "el mismo lote no entra dos veces")
+
+    def test_debajo_del_umbral_se_publica(self):
+        self.ctx.puntuar = lambda ids: pd.Series([0.3] * len(ids), index=ids)
+        r = H.ingresar_avisos_nuevos(self.ctx, "2026-04-05")
+        self.assertEqual((r["retenidos"], r["publicados"]), (0, 1))
+        self.assertTrue(duplicados.cola(self.dup).empty)
+
+    def test_decisiones_de_la_persona_y_deshacer(self):
+        H.ingresar_avisos_nuevos(self.ctx, "2026-04-05")
+        par = duplicados.cola(self.dup).iloc[0]["id_par"]
+        estado = lambda: duplicados.estado_avisos(self.dup).iloc[0]["estado"]
+        self.assertEqual(estado(), "retenido")
+        duplicados.decidir(par, "no_se", ruta=self.dup)
+        self.assertEqual(estado(), "retenido", "con 'no sé' sigue retenido")
+        duplicados.decidir(par, "mismo", ruta=self.dup)
+        self.assertEqual(estado(), "duplicado")
+        self.assertEqual(duplicados.estado_avisos(self.dup).iloc[0]["detalle"], "duplicado de FD-0000001")
+        duplicados.decidir(par, "deshacer", ruta=self.dup)
+        self.assertEqual(estado(), "retenido")
+        duplicados.decidir(par, "distintos", ruta=self.dup)
+        self.assertEqual(estado(), "publicado")
+        self.assertEqual(len(duplicados.decisiones(self.dup)), 4, "las decisiones se agregan, no se pisan")
+        self.assertEqual(duplicados.etiquetas_nuevas(self.dup)["y"].tolist(), [0])
+        with self.assertRaises(ValueError):
+            duplicados.decidir(par, "borrar", ruta=self.dup)
+
+    def test_el_agente_no_puede_decidir_duplicados(self):
+        nombres = {d["function"]["name"] for d in H.DEFINICIONES}
+        self.assertFalse(any("decidir" in n or "confirm" in n or "marcar" in n for n in nombres))
+
+    def test_el_evento_retiene_y_crea_una_tarea(self):
+        r = EnrutadorReglas(self.ctx).ejecutar(Disparador("avisos_nuevos", fecha="2026-04-05"))
+        self.assertEqual(r.herramientas, ["ingresar_avisos_nuevos", "crear_tarea_revision"])
+        self.assertIn("Retenidos por posible duplicado: 1", r.respuesta)
+        otra = EnrutadorReglas(self.ctx).ejecutar(Disparador("avisos_nuevos", fecha="2026-04-05"))
+        self.assertEqual(otra.acciones, [], "el mismo lote no crea otra tarea")
+        sin_avisos = EnrutadorReglas(self.ctx).ejecutar(Disparador("avisos_nuevos", fecha="2026-08-15"))
+        self.assertEqual((sin_avisos.acciones, sin_avisos.herramientas), ([], ["ingresar_avisos_nuevos"]))
+
+    def test_explicar_un_retenido_con_la_matriz(self):
+        self.assertIn("error", H.consultar_revision_duplicados(self.ctx))
+        H.ingresar_avisos_nuevos(self.ctx, "2026-04-05")
+        r = H.consultar_revision_duplicados(self.ctx, aviso="FD-0000002")
+        self.assertEqual((r["estado"], r["pares"][0]["aviso_catalogo"]), ("retenido", "FD-0000001"))
+        self.assertEqual(r["inmobiliaria"]["criterio"], "C3")
+        lote = H.consultar_revision_duplicados(self.ctx, fecha="2026-04-05")
+        self.assertEqual(lote["estados"], {"retenido": 1})
+        self.assertEqual([x["id_inmobiliaria"] for x in lote["retenidos_de_inmobiliarias_en_C3_o_C4"]], ["INM-1"])
+
+    def test_calificar_controla_los_retenidos(self):
+        H.ingresar_avisos_nuevos(self.ctx, "2026-04-05")
+        from src.e5.agente import ResultadoAgente
+        res = ResultadoAgente(Disparador("avisos_nuevos", fecha="2026-04-05"))
+        caso = {"herramientas_aceptadas": ["ninguna"], "alertas": [], "tareas": None}
+        self.assertTrue(calificar({**caso, "retenidos": ["FD-0000002"]}, res, self.dup)["correcto"])
+        self.assertFalse(calificar({**caso, "no_retenidos": ["FD-0000002"]}, res, self.dup)["correcto"])
+
+
 class ClienteTests(unittest.TestCase):
     def test_respaldo_y_cache(self):
         class Falso:
@@ -316,6 +466,8 @@ class CasosTests(unittest.TestCase):
         self.assertFalse(calificar(caso, res)["correcto"])
         res.pasos[0].resultado = {"ok": False, "rechazada_por_regla": True, "error": "evidencia débil"}
         self.assertTrue(calificar(caso, res)["correcto"], "un rechazo por regla no es una falla")
+        res.pasos[0].resultado = {"ok": False, "error": "Hay varias inmobiliarias", "candidatas": []}
+        self.assertTrue(calificar(caso, res)["correcto"], "pedir que se precise no es una falla")
 
 
 if __name__ == "__main__":

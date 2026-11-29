@@ -127,6 +127,7 @@ _TRAZOS = {
     "alerta": '<path d="M12 4l9 16H3z"/><path d="M12 10v4"/><path d="M12 17.2v.1"/>',
     "robot": '<rect x="4" y="8" width="16" height="11" rx="4"/><path d="M12 8V4"/><path d="M9 13v.1M15 13v.1"/>',
     "reglas": '<path d="M4 7h16M4 12h10M4 17h13"/>',
+    "copia": '<rect x="8" y="8" width="12" height="12" rx="3"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
 }
 
 

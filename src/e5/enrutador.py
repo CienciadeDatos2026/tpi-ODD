@@ -6,7 +6,7 @@ reglas de más puede dar una respuesta incompleta o hacer una acción que no se 
 
 | Qué llega | Camino |
 |---|---|
-| Evento (cierre de mes, avisos nuevos) | Reglas: los pasos son siempre los mismos |
+| Evento (cierre de mes, ingreso de avisos nuevos) | Reglas: los pasos son siempre los mismos |
 | Dos códigos de aviso y la pregunta de si son el mismo | Reglas: comparar_avisos (modelo de E3) |
 | Pregunta de conteo o listado, sin pedir ninguna acción | Reglas: consultar_datos (la consulta SQL la escribe E4) |
 | Todo lo demás (pedidos de acción, recomendaciones, texto ambiguo) | Agente |

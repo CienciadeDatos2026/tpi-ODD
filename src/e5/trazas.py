@@ -19,6 +19,8 @@ def ruta_trazas() -> Path:
 
 
 def _paso(p: Paso) -> Dict[str, Any]:
+    if p.tipo == "verificacion":
+        return {"tipo": p.tipo, "descripcion": p.descripcion}
     if p.tipo == "decision":
         return {"tipo": p.tipo, "descripcion": p.descripcion, "proveedor": p.proveedor, "modelo": p.modelo,
                 "tokens": p.tokens, "desde_cache": p.desde_cache, "segundos": p.segundos}
@@ -32,6 +34,7 @@ def registrar(res: ResultadoAgente, sistema: str, motivo: str, ruta: Optional[Pa
             "sistema": sistema, "motivo": motivo, "herramientas": res.herramientas, "tokens": res.tokens,
             "llamadas_modelo": res.llamadas_modelo, "segundos": res.segundos,
             "acciones": [a["id"] for a in res.acciones], "error": res.error or "",
+            "advertencia": res.advertencia,
             "pasos": [_paso(p) for p in res.pasos]}
     ruta = Path(ruta or ruta_trazas())
     ruta.parent.mkdir(parents=True, exist_ok=True)

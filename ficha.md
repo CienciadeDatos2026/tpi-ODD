@@ -188,16 +188,16 @@ Todos los avisos pasan a un esquema común que conserva la fuente de origen y el
 
 ## 12. Qué aprendimos en E5 (actualización del 29/11/2026)
 
-**Qué hicimos.** Un agente para el área de catálogo ([guía](docs/E5-agentes/README.md)). Ante una pregunta o un evento (el cierre de un mes, la llegada de avisos) decide si usa el asistente Text-to-SQL de E4 o el modelo de duplicados de E3, y propone tareas de revisión o alertas de posible sanción. Las alertas quedan pendientes hasta que una persona las aprueba, y el código las rechaza si la evidencia no alcanza. No unifica avisos ni sanciona. Se usa desde una página web local.
+**Qué hicimos.** Un agente para el área de catálogo ([guía](docs/E5-agentes/README.md)). Ante un pedido o un evento (el cierre de un mes, la llegada de avisos) usa el asistente Text-to-SQL de E4 o el modelo de duplicados de E3 y propone tareas de revisión o alertas de posible sanción. Qué acción corresponde a cada inmobiliaria lo fija una **matriz de criterios** escrita como reglas (C0 sin acción, C1 seguimiento, C2 revisión, C3 alerta, C4 alerta por reincidencia): el agente la cita, no la decide. Las alertas esperan la aprobación de una persona y, si se aprueban, solo abren el plazo de descargo. No unifica avisos ni sanciona. Cuando llega un lote de avisos nuevos, el código retiene los posibles duplicados (probabilidad de 0,73 o más según el modelo de E3) y una persona decide si son el mismo inmueble: el duplicado confirmado no se publica, pero no se borra, y cada decisión queda como etiqueta nueva para reentrenar el modelo. Ese estado se guarda aparte, no en Gold, porque Gold se recalcula y una decisión humana no. Se usa desde una página web local, que decide sola si resuelve cada pedido con reglas fijas o con el agente.
 
-**Resultados.** En 17 casos, el agente acertó los 17 y no propuso ninguna alerta indebida. Un enrutador por reglas fijas acertó 14: lo mismo en los eventos, sin gastar tokens, pero falló en los pedidos escritos libremente ("revisá si corresponde alertar a Godoy & Peralta por marzo").
+**Resultados.** En 27 casos, el modo automático acertó los 27, igual que el agente solo, con la mitad de las llamadas al modelo. Las reglas fijas solas acertaron 16: lo mismo en los eventos, pero fallaron los pedidos que hay que interpretar, y ante "no propongas una alerta…" propusieron una igual.
 
 **Qué cambió respecto del plan.**
-- Sumamos un modo automático: una función elige entre las reglas y el agente, y ante la duda usa el agente ([criterio](docs/E5-agentes/README.md#modo-automático)).
-- El agente quedó para lo que no se puede programar de antemano: entender pedidos escritos por personas. Para los eventos programados alcanza un flujo fijo, como sugiere la idea de no usar un agente cuando una función alcanza.
-- Una pregunta de la sección 7 ("¿qué distingue una republicación legítima?") tomó forma de criterio provisorio: evidencia fuerte si al menos el 80 % de las republicaciones del mes ocurren dentro de los 30 días. Tiene que validarlo el área.
+- El agente quedó para lo que no se puede programar de antemano: entender pedidos escritos por personas, encadenar pasos, respetar una negación y explicar. Para los eventos alcanza un flujo fijo.
+- La pregunta de la sección 7 sobre qué distingue una republicación legítima tomó forma de criterio: evidencia fuerte si al menos el 80 % de las republicaciones del mes ocurren dentro de los 30 días, y reincidencia si hubo riesgo en los 3 meses anteriores. La política real no llegó: la matriz es una propuesta del equipo que tiene que validar el área.
+- El agente afirmó una vez haber creado una tarea que no creó. Ahora el código compara la respuesta con el registro de acciones.
 
-**Pendiente.** Validar el criterio de evidencia con el área, y sumar casos reales a la evaluación.
+**Pendiente.** Validar la matriz con el área y sumar casos reales a la evaluación.
 
 ---
 

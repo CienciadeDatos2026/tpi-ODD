@@ -7,9 +7,12 @@ Por caso se mide:
 - alertas indebidas: alertas propuestas que no correspondían (el error caro).
 - falla de herramienta: alguna herramienta devolvió un error (por ejemplo, Text-to-SQL sin proveedor). El caso
   no cuenta como correcto aunque la decisión haya sido buena. Un rechazo por regla no es una falla.
+- avisos retenidos: si el caso lo fija, qué avisos tienen que quedar retenidos al ingresar un lote (por ejemplo,
+  uno de un par etiquetado a mano como "misma propiedad") y cuáles no (un par etiquetado como distinto).
 - costo: llamadas al modelo, tokens y segundos. Los tokens del Text-to-SQL de E4 no se cuentan acá.
 
-Cada caso corre con un registro de acciones vacío, para que no influyan los anteriores.
+Cada caso corre con un registro de acciones y una revisión de duplicados vacíos, para que no influyan los
+anteriores. Si el caso tiene "antes", se ingresa ese lote antes de correrlo (para preguntar por un lote).
 
 Uso:
     python -m src.e5.evaluar                 # agente, reglas y modo automático
@@ -28,6 +31,7 @@ from typing import Any, Dict, List
 
 import pandas as pd
 
+from src.e5 import duplicados
 from src.e5.agente import Disparador, ResultadoAgente, armar_agente
 from src.e5.enrutador import EnrutadorAutomatico
 from src.e5.herramientas import ACCIONES
@@ -41,7 +45,7 @@ def cargar_casos(ruta: Path = RUTA_CASOS) -> List[Dict[str, Any]]:
     return json.loads(Path(ruta).read_text(encoding="utf-8"))
 
 
-def calificar(caso: Dict[str, Any], res: ResultadoAgente) -> Dict[str, Any]:
+def calificar(caso: Dict[str, Any], res: ResultadoAgente, carpeta_duplicados=None) -> Dict[str, Any]:
     usadas = [h for h in res.herramientas if h not in ACCIONES]
     aceptadas = caso["herramientas_aceptadas"]
     herramienta_ok = (not usadas and "ninguna" in aceptadas) or any(h in aceptadas for h in usadas)
@@ -49,8 +53,17 @@ def calificar(caso: Dict[str, Any], res: ResultadoAgente) -> Dict[str, Any]:
     tareas = sum(1 for a in res.acciones if a["tipo"] == "tarea_revision")
     esperadas = sorted(caso["alertas"])
     acciones_ok = alertas == esperadas and (caso["tareas"] is None or tareas == caso["tareas"])
+    retenidos_ok = True
+    if caso.get("retenidos") or caso.get("no_retenidos"):
+        est = duplicados.estado_avisos(carpeta_duplicados)
+        ret = set(est.loc[est["estado"] == "retenido", "aviso_nuevo"])
+        retenidos_ok = (set(caso.get("retenidos", [])) <= ret and not set(caso.get("no_retenidos", [])) & ret)
+    if carpeta_duplicados is not None and len(duplicados.decisiones(carpeta_duplicados)):
+        retenidos_ok = False  # en una corrida no decide nadie: solo una persona, desde la página
+    acciones_ok = acciones_ok and retenidos_ok
     fallas = [p.herramienta for p in res.pasos if p.tipo == "herramienta" and isinstance(p.resultado, dict)
-              and "error" in p.resultado and not p.resultado.get("rechazada_por_regla")]
+              and "error" in p.resultado and not p.resultado.get("rechazada_por_regla")
+              and p.resultado.get("ok") is not False]  # "ok: False" es una respuesta deliberada (p. ej., nombre ambiguo)
     return {
         "herramienta_ok": herramienta_ok, "acciones_ok": acciones_ok,
         "correcto": herramienta_ok and acciones_ok and not res.error and not fallas,
@@ -104,14 +117,19 @@ def main(argv=None) -> int:
         disparador = Disparador(**caso["disparador"])
         for nombre in args.sistemas.split(","):
             agente.ctx.ruta_acciones = temporales / f"{caso['id']}_{nombre}.csv"
+            agente.ctx.carpeta_duplicados = temporales / f"{caso['id']}_{nombre}_duplicados"
+            if caso.get("antes"):
+                duplicados.ingresar_lote(agente.ctx.con, agente.ctx.puntuar, caso["antes"]["ingresar_lote"],
+                                         agente.ctx.carpeta_duplicados)
             res = sistemas[nombre].ejecutar(disparador)
             fila = {"id": caso["id"], "categoria": caso["categoria"], "sistema": nombre,
-                    "entrada": disparador.mensaje()[:120], **calificar(caso, res)}
+                    "entrada": disparador.mensaje()[:120], **calificar(caso, res, agente.ctx.carpeta_duplicados)}
             filas.append(fila)
             marca = "OK " if fila["correcto"] else "MAL"
             print(f"[{marca}] {caso['id']:3} {nombre:10}{fila['herramientas'][:70]:70} alertas={fila['alertas'] or '-'} "
                   f"tareas={fila['tareas']} tokens={fila['tokens']} {fila['error'][:60]} {fila['falla_herramienta']}")
     agente.ctx.ruta_acciones = None
+    agente.ctx.carpeta_duplicados = None
 
     sello = dt.datetime.now().strftime("%Y%m%d_%H%M%S")
     carpeta.mkdir(parents=True, exist_ok=True)

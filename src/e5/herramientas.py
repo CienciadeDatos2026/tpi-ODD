@@ -6,11 +6,13 @@
 | inmobiliarias_en_riesgo | lectura | Consulta fija a fact_inmobiliaria_mes |
 | evidencia_inmobiliaria | lectura | Consultas fijas: republicaciones, ventana de 30 días, contradicciones |
 | comparar_avisos | lectura | Modelo T08 de E3 |
-| revisar_avisos_nuevos | lectura | Prefiltro por puntaje de Gold y modelo T08 de E3 |
+| ingresar_avisos_nuevos | automática y reversible | Ingresa un lote: el código retiene los posibles duplicados (modelo T08) |
+| consultar_revision_duplicados | lectura | Cola de revisión: cómo quedó un lote o por qué se retuvo un aviso |
 | crear_tarea_revision | acción sin consecuencias | Registro de acciones: queda ejecutada |
 | proponer_alerta_sancion | acción con consecuencias | Registro de acciones: queda pendiente de aprobación humana |
 
 Las herramientas devuelven resúmenes cortos (no tablas enteras) para gastar pocos tokens.
+Decidir si dos avisos son el mismo inmueble no es una herramienta: lo hace una persona (`duplicados.decidir`).
 """
 from __future__ import annotations
 
@@ -20,12 +22,12 @@ from typing import Any, Callable, Dict, List, Optional
 
 import duckdb
 
-from src.e5 import acciones
+from src.e5 import acciones, criterios, duplicados
 
-# Criterio provisorio de evidencia para proponer una alerta (documentado en la guía de E5).
-PROPORCION_30D_FUERTE = 0.8
-PARES_A_PUNTUAR = 100      # prefiltro de avisos nuevos: los pares de mayor puntaje de Gold de ese día
-PARES_EN_TAREA = 20        # pares que se copian al detalle de una tarea
+# Umbral de evidencia fuerte: sale de la matriz de criterios (criterios.json), provisoria y editable por el área.
+PROPORCION_30D_FUERTE = criterios.parametro("proporcion_30d_fuerte")
+SEGUIMIENTO_EN_TAREA = 40  # inmobiliarias en seguimiento (C1) que se copian a la tarea del cierre
+PARES_EN_TAREA = 20        # avisos retenidos que se copian al detalle de una tarea
 
 
 @dataclass
@@ -37,6 +39,7 @@ class Contexto:
     disparador: str = ""
     motor: str = "agente"                                         # quién decide: queda registrado en cada acción
     ruta_acciones: Any = None
+    carpeta_duplicados: Any = None                                # lotes, cola y decisiones de duplicados
     acciones_creadas: List[Dict[str, str]] = field(default_factory=list)
 
 
@@ -89,9 +92,15 @@ def inmobiliarias_en_riesgo(ctx: Contexto, anio_mes: str) -> Dict[str, Any]:
                             "AND nivel_riesgo_sancion = 'MEDIO'", [anio_mes]).fetchone()[0]
     hay_datos = ctx.con.execute("SELECT count(*) FROM fact_inmobiliaria_mes WHERE anio_mes = ?",
                                 [anio_mes]).fetchone()[0]
+    for a in altas:  # nivel de la matriz de cada una, calculado por código
+        c = _evidencia(ctx.con, a["id_inmobiliaria"], anio_mes)["criterio"]
+        a["nivel"], a["criterio"] = c["nivel"], f"{c['codigo']} · {c['nombre']}"
+    seguimiento = criterios.seguimiento_del_mes(ctx.con, anio_mes)
     return {"anio_mes": anio_mes, "hay_datos_del_mes": bool(hay_datos), "riesgo_alto": altas,
             "cantidad_riesgo_medio": int(medio),
-            "nota": "Riesgo ALTO = más de 5 republicaciones en el mes. Es una alerta, no prueba una infracción."}
+            "seguimiento_C1": {"cantidad": len(seguimiento), "primeras": seguimiento[:5]},
+            "nota": "Riesgo ALTO = más de 5 republicaciones en el mes. Es una alerta, no prueba una infracción. "
+                    "Seguimiento C1 = riesgo MEDIO reiterado: va en una sola tarea agrupada."}
 
 
 def _evidencia(con, id_inmobiliaria: str, anio_mes: str) -> Dict[str, Any]:
@@ -118,16 +127,14 @@ def _evidencia(con, id_inmobiliaria: str, anio_mes: str) -> Dict[str, Any]:
         WHERE c.id_inmobiliaria = ? AND d.anio_mes = ? GROUP BY 1 ORDER BY 1""", [id_inmobiliaria, anio_mes]).fetchall())
     total = m["republicaciones_mes"] or 0
     proporcion = (m["republicaciones_30d"] or 0) / total if total else 0.0
-    if total == 0:
-        fuerza = "nula"
-    elif m["riesgo"] == "ALTO" and proporcion >= PROPORCION_30D_FUERTE:
-        fuerza = "fuerte"
-    else:
-        fuerza = "debil"
+    hist = criterios.historial(con, id_inmobiliaria, anio_mes)
+    criterio = criterios.clasificar(m["riesgo"], proporcion, hist, anio_mes)
+    fuerza = "fuerte" if criterio["nivel"] >= 3 else ("nula" if total == 0 else "debil")
     return {"hay_datos": True, "riesgo": m["riesgo"], "republicaciones_mes": total,
             "republicaciones_30d": m["republicaciones_30d"], "proporcion_30d": round(proporcion, 2),
             "contradicciones_por_severidad": {k: int(v) for k, v in severidad.items()},
-            "altas_del_mes": m["total_altas_mes"], "republicaciones": repub, "fuerza_evidencia": fuerza}
+            "altas_del_mes": m["total_altas_mes"], "republicaciones": repub, "fuerza_evidencia": fuerza,
+            "historial_riesgo": hist, "criterio": criterio}
 
 
 def evidencia_inmobiliaria(ctx: Contexto, inmobiliaria: str, anio_mes: str) -> Dict[str, Any]:
@@ -137,8 +144,7 @@ def evidencia_inmobiliaria(ctx: Contexto, inmobiliaria: str, anio_mes: str) -> D
     ev = _evidencia(ctx.con, inm["id_inmobiliaria"], anio_mes)
     return {"id_inmobiliaria": inm["id_inmobiliaria"], "razon_social": inm["razon_social"], "plan": inm["plan"],
             "anio_mes": anio_mes, **ev,
-            "criterio": (f"Evidencia fuerte: riesgo ALTO y al menos {PROPORCION_30D_FUERTE:.0%} de las republicaciones "
-                         "del mes dentro de los 30 días. Si no, débil. Criterio provisorio del equipo.")}
+            "nota": "El nivel sale de la matriz de criterios del equipo (provisoria, no es la política de Properati)."}
 
 
 def comparar_avisos(ctx: Contexto, aviso_a: str, aviso_b: str) -> Dict[str, Any]:
@@ -167,47 +173,110 @@ def comparar_avisos(ctx: Contexto, aviso_a: str, aviso_b: str) -> Dict[str, Any]
                     "Nunca se unifica sin revisión humana."}
 
 
-def revisar_avisos_nuevos(ctx: Contexto, fecha: str, ejemplos: int = 5) -> Dict[str, Any]:
-    id_fecha = int(fecha.replace("-", ""))
-    filas = _filas(ctx.con, f"""
-        SELECT p.id_par, a.id_origen AS aviso_a, b.id_origen AS aviso_b
-        FROM fact_par_candidato p
-        JOIN dim_aviso a ON a.id_aviso = p.id_aviso_a JOIN dim_aviso b ON b.id_aviso = p.id_aviso_b
-        WHERE p.id_fecha_alta_reciente = ?
-        ORDER BY p.score_similitud_global DESC, p.id_par LIMIT {PARES_A_PUNTUAR}""", [id_fecha])
-    total = ctx.con.execute("SELECT count(*) FROM fact_par_candidato WHERE id_fecha_alta_reciente = ?",
-                            [id_fecha]).fetchone()[0]
-    if not filas:
-        return {"fecha": fecha, "pares_candidatos_del_dia": 0, "pares_puntuados": 0, "revisar_primero": 0,
-                "revisar_despues": 0, "ejemplos_revisar_primero": []}
-    prob = ctx.puntuar([f["id_par"] for f in filas])
-    for f in filas:
-        f["probabilidad"] = float(prob.loc[f["id_par"]])
-    primero = sorted((f for f in filas if f["probabilidad"] >= 0.73), key=lambda f: -f["probabilidad"])
-    despues = [f for f in filas if 0.5 <= f["probabilidad"] < 0.73]
-    return {"fecha": fecha, "pares_candidatos_del_dia": int(total), "pares_puntuados": len(filas),
-            "revisar_primero": len(primero), "revisar_despues": len(despues),
-            "ejemplos_revisar_primero": [{k: f[k] for k in ("aviso_a", "aviso_b", "probabilidad")}
-                                         for f in primero[:ejemplos]],
-            "nota": f"Se puntúan los {PARES_A_PUNTUAR} pares de mayor puntaje de Gold del día con el modelo T08."}
+def ingresar_avisos_nuevos(ctx: Contexto, fecha: str, ejemplos: int = 5) -> Dict[str, Any]:
+    """Simula la llegada del lote de una fecha. El código decide, con los umbrales de E3, qué avisos se retienen."""
+    if ctx.puntuar is None:
+        return {"error": "El modelo de duplicados no está disponible."}
+    r = duplicados.ingresar_lote(ctx.con, ctx.puntuar, fecha, ctx.carpeta_duplicados, ejemplos=ejemplos)
+    return {**r, "nota": (f"Se puntuaron con el modelo T08 los {duplicados.PARES_A_PUNTUAR} pares de mayor puntaje de "
+                          "Gold del día. Retenido (>= 0,73): no se publica hasta que una persona decida en Revisar "
+                          "duplicados. Entre 0,50 y 0,73: se publica y el par queda en revisión. Nada se borra.")}
+
+
+def consultar_revision_duplicados(ctx: Contexto, fecha: str = "", aviso: str = "") -> Dict[str, Any]:
+    """Cómo quedó un lote (o todos) o por qué se retuvo un aviso, cruzado con la matriz de su inmobiliaria."""
+    carpeta = ctx.carpeta_duplicados
+    if aviso:
+        c = duplicados.cola(carpeta)
+        c = c[(c["aviso_nuevo"] == aviso.strip()) | (c["aviso_catalogo"] == aviso.strip())]
+        if not len(c):
+            return {"error": f"El aviso {aviso} no está en la revisión de duplicados (no se retuvo ni quedó en cola)."}
+        est = duplicados.estado_avisos(carpeta)
+        nuevo = c.iloc[0]["aviso_nuevo"]
+        c = c[c["aviso_nuevo"] == nuevo]
+        e = est[est["aviso_nuevo"] == nuevo].iloc[0].to_dict()
+        pares = []
+        for r in c.itertuples():
+            par = _filas(ctx.con, """SELECT distancia_metros, ratio_dif_precio AS dif_precio_relativa,
+                                            ratio_dif_superficie AS dif_superficie_relativa, dif_ambientes
+                                     FROM fact_par_candidato WHERE id_par = ?""", [r.id_par])
+            pares.append({"aviso_catalogo": r.aviso_catalogo, "probabilidad": r.probabilidad, "zona": r.zona,
+                          "decision": duplicados.DECISIONES.get(r.decision, "pendiente"), **(par[0] if par else {})})
+        out = {"aviso_nuevo": nuevo, "lote": e["fecha_lote"], "estado": e["estado"], "detalle": e["detalle"],
+               "pares": pares}
+        if e["id_inmobiliaria"] and e["id_inmobiliaria"] != "SIN_DATO":
+            mes = e["fecha_lote"][:7]
+            inm = _filas(ctx.con, "SELECT razon_social FROM dim_inmobiliaria WHERE id_inmobiliaria = ?",
+                         [e["id_inmobiliaria"]])
+            criterio = _evidencia(ctx.con, e["id_inmobiliaria"], mes).get("criterio") or {}
+            out["inmobiliaria"] = {"id_inmobiliaria": e["id_inmobiliaria"],
+                                   "razon_social": inm[0]["razon_social"] if inm else "", "anio_mes": mes,
+                                   "criterio": criterio.get("codigo", "sin datos del mes"),
+                                   "motivo": criterio.get("motivo", "")}
+        out["nota"] = "La decisión (mismo inmueble, distintos o no sé) la toma una persona en Revisar duplicados."
+        return out
+
+    ing = duplicados.ingresos(carpeta)
+    if fecha:
+        ing = ing[ing["fecha_lote"] == fecha]
+    if not len(ing):
+        return {"error": (f"El lote del {fecha} todavía no se ingresó." if fecha
+                          else "Todavía no se ingresó ningún lote de avisos nuevos.")}
+    est = duplicados.estado_avisos(carpeta, fecha=fecha)
+    retenidos = est[est["estado"] == "retenido"]
+    por_inm = []
+    for id_inm, g in retenidos.groupby("id_inmobiliaria"):
+        if not id_inm or id_inm == "SIN_DATO":
+            continue
+        mes = g.iloc[0]["fecha_lote"][:7]
+        criterio = _evidencia(ctx.con, id_inm, mes).get("criterio") or {}
+        por_inm.append({"id_inmobiliaria": id_inm, "retenidos": len(g), "anio_mes": mes,
+                        "criterio": criterio.get("codigo", "sin datos"), "nivel": criterio.get("nivel", 0)})
+    por_inm.sort(key=lambda x: (-x["nivel"], -x["retenidos"], x["id_inmobiliaria"]))
+    return {"lotes": ing["fecha_lote"].tolist(),
+            "avisos_ingresados": int(ing["avisos_del_lote"].astype(int).sum()),
+            "estados": {k: int(v) for k, v in est["estado"].value_counts().sort_index().items()},
+            "retenidos_por_inmobiliaria": por_inm[:10],
+            "inmobiliarias_con_retenidos": len(por_inm),
+            "retenidos_de_inmobiliarias_en_C3_o_C4": [x for x in por_inm if x["nivel"] >= 3],
+            "nota": ("Estados: retenido (espera revisión humana), duplicado (una persona confirmó que es el mismo "
+                     "inmueble; no se publica, no se borra), publicado. El nivel C0 a C4 es el de la inmobiliaria "
+                     "en el mes del lote.")}
 
 
 # ------------------------------------------------------------------ acciones
 def crear_tarea_revision(ctx: Contexto, titulo: str, detalle: str, inmobiliaria: str = "",
-                         anio_mes: str = "", fecha_avisos: str = "") -> Dict[str, Any]:
+                         anio_mes: str = "", fecha_avisos: str = "", seguimiento_mes: str = "") -> Dict[str, Any]:
     evidencia = None
     id_inm = ""
     if inmobiliaria:
         inm = _resolver_inmobiliaria(ctx.con, inmobiliaria)
-        id_inm = inm.get("id_inmobiliaria", "")
-    previa = acciones.tarea_vigente(id_inm, anio_mes, fecha_avisos, ctx.ruta_acciones)  # límite: sin repetidas
+        if not inm["ok"]:
+            return inm
+        id_inm = inm["id_inmobiliaria"]
+    previa = acciones.tarea_vigente(id_inm, anio_mes, fecha_avisos, ctx.ruta_acciones,
+                                    seguimiento_mes=seguimiento_mes)  # límite: sin repetidas
     if previa:
         return {"ok": False, "rechazada_por_regla": True, "error": f"Ya existe la tarea {previa['id']} para eso."}
     # La evidencia la calcula el código, no el modelo, para que la tarea se pueda verificar.
-    if fecha_avisos:
-        res = revisar_avisos_nuevos(ctx, fecha_avisos, ejemplos=PARES_EN_TAREA)
-        evidencia = {"fecha": fecha_avisos, "revisar_primero": res["revisar_primero"],
-                     "pares": res["ejemplos_revisar_primero"][:PARES_EN_TAREA]}
+    if seguimiento_mes:
+        lista = criterios.seguimiento_del_mes(ctx.con, seguimiento_mes)
+        if not lista:
+            return {"ok": False, "rechazada_por_regla": True,
+                    "error": f"No hay inmobiliarias en seguimiento (C1) en {seguimiento_mes}."}
+        evidencia = {"seguimiento_mes": seguimiento_mes, "criterio": "C1 · Seguimiento", "cantidad": len(lista),
+                     "inmobiliarias": lista[:SEGUIMIENTO_EN_TAREA]}
+        anio_mes = anio_mes or seguimiento_mes
+    elif fecha_avisos:
+        res = ingresar_avisos_nuevos(ctx, fecha_avisos, ejemplos=PARES_EN_TAREA)
+        if res.get("error"):
+            return res
+        if not res["retenidos"]:
+            return {"ok": False, "rechazada_por_regla": True,
+                    "error": f"El lote del {fecha_avisos} no tiene avisos retenidos: no hace falta una tarea."}
+        evidencia = {"fecha": fecha_avisos, "retenidos": res["retenidos"],
+                     "publicados_con_revision": res["publicados_con_revision"],
+                     "avisos": res["ejemplos_retenidos"][:PARES_EN_TAREA]}
     elif id_inm and anio_mes:
         evidencia = _evidencia(ctx.con, id_inm, anio_mes)
     fila = acciones.registrar("tarea_revision", titulo, detalle, id_inmobiliaria=id_inm, anio_mes=anio_mes,
@@ -223,21 +292,24 @@ def proponer_alerta_sancion(ctx: Contexto, inmobiliaria: str, anio_mes: str, mot
     if not inm["ok"]:
         return inm
     ev = _evidencia(ctx.con, inm["id_inmobiliaria"], anio_mes)
-    if ev["fuerza_evidencia"] != "fuerte":
+    criterio = ev.get("criterio") or {"nivel": 0, "codigo": "C0", "nombre": "Sin acción", "motivo": "no hay datos del mes"}
+    if criterio["nivel"] < 3:
         return {"ok": False, "rechazada_por_regla": True,
-                "error": (f"No corresponde proponer una alerta: riesgo {ev['riesgo']}, evidencia "
-                          f"{ev['fuerza_evidencia']}. Si hace falta, crear una tarea de revisión.")}
+                "error": (f"No corresponde proponer una alerta: queda en {criterio['codigo']} ({criterio['nombre']}) "
+                          f"porque {criterio['motivo']}. La alerta exige C3 o C4.")}
     previa = acciones.alerta_vigente(inm["id_inmobiliaria"], anio_mes, ctx.ruta_acciones)
     if previa:
         return {"ok": False, "rechazada_por_regla": True,
                 "error": f"Ya existe la alerta {previa['id']} ({previa['estado']}) para ese mes."}
-    titulo = f"Posible sanción a {inm['razon_social']} ({inm['id_inmobiliaria']}) por republicaciones de {anio_mes}"
+    titulo = (f"Posible sanción a {inm['razon_social']} ({inm['id_inmobiliaria']}) por republicaciones de {anio_mes}"
+              f" · {criterio['codigo']} {criterio['nombre']}")
     fila = acciones.registrar("alerta_sancion", titulo, motivo, id_inmobiliaria=inm["id_inmobiliaria"],
                               anio_mes=anio_mes, evidencia={k: ev[k] for k in ev if k != "hay_datos"},
                               disparador=ctx.disparador, creada_por=ctx.motor, ruta=ctx.ruta_acciones)
     ctx.acciones_creadas.append(fila)
-    return {"ok": True, "id_accion": fila["id"], "estado": fila["estado"],
-            "nota": "Queda pendiente: una persona del área tiene que aprobarla o rechazarla."}
+    return {"ok": True, "id_accion": fila["id"], "estado": fila["estado"], "criterio": criterio["codigo"],
+            "nota": "Queda pendiente: una persona del área tiene que aprobarla o rechazarla. Si la aprueba, se notifica "
+                    "a la inmobiliaria y se abre el plazo de descargo."}
 
 
 # ------------------------------------------------------------------ catálogo para el modelo de lenguaje
@@ -254,24 +326,35 @@ DEFINICIONES = [
        "contradicciones o pares candidatos, escribiendo SQL sobre el modelo estrella (asistente de E4). "
        "Usar para preguntas de la gerencia y conteos o listados.",
        {"pregunta": {"type": "string", "description": "La pregunta en castellano, completa."}}, ["pregunta"]),
-    _f("inmobiliarias_en_riesgo", "Lista las inmobiliarias con riesgo de sanción ALTO en un mes.",
+    _f("inmobiliarias_en_riesgo", "Lista las inmobiliarias con riesgo de sanción ALTO en un mes, con su nivel de la "
+       "matriz, y cuántas quedan en seguimiento (C1, riesgo MEDIO reiterado).",
        {"anio_mes": _MES}, ["anio_mes"]),
-    _f("evidencia_inmobiliaria", "Junta la evidencia de una inmobiliaria en un mes: republicaciones, cuántas "
-       "dentro de los 30 días, contradicciones y si la evidencia es fuerte o débil.",
+    _f("evidencia_inmobiliaria", "Junta la evidencia de una inmobiliaria en un mes (republicaciones, cuántas dentro "
+       "de los 30 días, contradicciones, riesgo de los meses anteriores) y su nivel en la matriz de criterios: "
+       "C0 sin acción, C1 seguimiento, C2 revisión prioritaria, C3 alerta, C4 alerta por reincidencia.",
        {"inmobiliaria": _INM, "anio_mes": _MES}, ["inmobiliaria", "anio_mes"]),
     _f("comparar_avisos", "Estima con el modelo de E3 la probabilidad de que dos avisos sean la misma propiedad.",
        {"aviso_a": {"type": "string", "description": "Código del aviso, por ejemplo FI-0037552."},
         "aviso_b": {"type": "string", "description": "Código del otro aviso."}}, ["aviso_a", "aviso_b"]),
-    _f("revisar_avisos_nuevos", "Para los avisos publicados en una fecha, puntúa sus pares candidatos con el "
-       "modelo de E3 y cuenta cuántos conviene revisar.",
+    _f("ingresar_avisos_nuevos", "Ingresa el lote de avisos nuevos de una fecha. El código los compara con el "
+       "catálogo con el modelo de E3 y retiene los posibles duplicados hasta que una persona decida. Si el lote ya "
+       "se ingresó, devuelve cómo quedó.",
        {"fecha": {"type": "string", "description": "Fecha AAAA-MM-DD."}}, ["fecha"]),
-    _f("crear_tarea_revision", "Crea una tarea de revisión para el equipo (sin consecuencias externas). Para "
-       "avisos nuevos, indicar fecha_avisos y la tarea incluye los pares a revisar.",
+    _f("consultar_revision_duplicados", "Cómo quedó la revisión de duplicados: sin argumentos, todos los lotes; con "
+       "fecha, un lote (cuántos retenidos, duplicados confirmados y publicados, y de qué inmobiliarias, con su nivel "
+       "de la matriz); con aviso, por qué se retuvo ese aviso, con qué aviso del catálogo se parece y la decisión.",
+       {"fecha": {"type": "string", "description": "Fecha del lote AAAA-MM-DD (opcional)."},
+        "aviso": {"type": "string", "description": "Código del aviso (opcional)."}}, []),
+    _f("crear_tarea_revision", "Crea una tarea de revisión para el equipo (sin consecuencias externas): para una "
+       "inmobiliaria en C2, para avisos puntuales (indicarlos en el detalle), para los avisos retenidos de un lote "
+       "(fecha_avisos) o la tarea agrupada de seguimiento C1 de un mes (seguimiento_mes).",
        {"titulo": {"type": "string"}, "detalle": {"type": "string"}, "inmobiliaria": _INM, "anio_mes": _MES,
-        "fecha_avisos": {"type": "string", "description": "AAAA-MM-DD, solo para tareas de avisos nuevos."}},
+        "fecha_avisos": {"type": "string", "description": "AAAA-MM-DD, solo para tareas de avisos nuevos."},
+        "seguimiento_mes": {"type": "string",
+                            "description": "AAAA-MM, solo para la tarea agrupada de seguimiento C1."}},
        ["titulo", "detalle"]),
     _f("proponer_alerta_sancion", "Propone una alerta de posible sanción a una inmobiliaria. Tiene consecuencias: "
-       "queda pendiente de aprobación humana. Solo se acepta con evidencia fuerte.",
+       "queda pendiente de aprobación humana. Solo se acepta si la inmobiliaria está en C3 o C4.",
        {"inmobiliaria": _INM, "anio_mes": _MES, "motivo": {"type": "string"}},
        ["inmobiliaria", "anio_mes", "motivo"]),
 ]
@@ -279,7 +362,8 @@ DEFINICIONES = [
 FUNCIONES: Dict[str, Callable[..., Dict[str, Any]]] = {
     "consultar_datos": consultar_datos, "inmobiliarias_en_riesgo": inmobiliarias_en_riesgo,
     "evidencia_inmobiliaria": evidencia_inmobiliaria, "comparar_avisos": comparar_avisos,
-    "revisar_avisos_nuevos": revisar_avisos_nuevos, "crear_tarea_revision": crear_tarea_revision,
+    "ingresar_avisos_nuevos": ingresar_avisos_nuevos, "consultar_revision_duplicados": consultar_revision_duplicados,
+    "crear_tarea_revision": crear_tarea_revision,
     "proponer_alerta_sancion": proponer_alerta_sancion,
 }
 ACCIONES = {"crear_tarea_revision", "proponer_alerta_sancion"}
