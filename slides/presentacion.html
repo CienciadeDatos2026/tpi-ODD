@@ -1,0 +1,1412 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Avisos a unificar o corregir · Equipo ODD</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@300..800&display=swap" rel="stylesheet">
+<style>
+/* ===== Misma paleta que la app de Streamlit (src/e5/estilo.py y .streamlit/config.toml) ===== */
+:root { --tinta:#151515; --gris:#6f6f69; --gris-claro:#a9a9a3; --borde:#e4e4df; --fondo:#f3f3f1;
+  --ambar:#e9a13b; --coral:#d9695a; --verde:#7fa636; --sombra:0 22px 44px -30px rgba(20,20,20,.4);
+  --curva:cubic-bezier(.2,.75,.2,1); }
+* { box-sizing:border-box; margin:0; padding:0; }
+html, body { width:100%; height:100%; overflow:hidden; }
+body { font-family:Manrope, "Segoe UI", system-ui, sans-serif; color:var(--tinta); font-size:18px; line-height:1.45;
+  background:radial-gradient(1100px 560px at 82% -8%, #fff 0%, rgba(255,255,255,0) 62%), var(--fondo);
+  -webkit-font-smoothing:antialiased; }
+button { font:inherit; color:inherit; cursor:pointer; }
+button:focus-visible { outline:3px solid var(--tinta); outline-offset:3px; }
+
+/* ===== escenario fijo de 1600×900 que se ajusta a cualquier pantalla ===== */
+#escenario { position:absolute; left:50%; top:50%; width:1600px; height:900px; transform-origin:0 0; }
+#progreso { position:fixed; left:0; top:0; height:4px; width:0; background:var(--tinta); z-index:20;
+  transition:width .5s var(--curva); border-radius:0 4px 4px 0; }
+
+/* encabezado: marca + píldoras de sección */
+header { position:absolute; left:64px; right:64px; top:28px; height:52px; display:flex; align-items:center;
+  justify-content:space-between; z-index:5; }
+.marca { display:flex; align-items:center; gap:12px; }
+.marca .logo { width:44px; height:44px; border-radius:50%; background:var(--tinta); color:#fff; display:grid;
+  place-items:center; }
+.marca b { display:block; font-weight:700; letter-spacing:-.01em; line-height:1.2; font-size:17px; }
+.marca span { display:block; color:var(--gris); font-size:13px; line-height:1.2; }
+nav { display:flex; gap:8px; }
+.pildora { height:44px; padding:0 20px; border:1px solid var(--borde); border-radius:999px; font-size:15px;
+  background:rgba(255,255,255,.65); transition:background .2s, border-color .2s, color .2s; white-space:nowrap;
+  display:inline-flex; align-items:center; gap:8px; }
+.pildora:hover { border-color:var(--tinta); }
+.pildora.on { background:var(--tinta); border-color:var(--tinta); color:#fff; }
+.redondo { width:46px; height:46px; border-radius:50%; border:1px solid var(--borde); background:#fff; display:grid;
+  place-items:center; transition:transform .15s, border-color .15s; }
+.redondo:hover { border-color:var(--tinta); transform:translateY(-2px); }
+.redondo.negro { background:var(--tinta); border-color:var(--tinta); color:#fff; }
+.redondo:disabled { opacity:.35; cursor:default; transform:none; }
+
+footer { position:absolute; left:64px; right:64px; bottom:20px; height:46px; display:flex; align-items:center;
+  justify-content:space-between; z-index:5; color:var(--gris); font-size:13.5px; }
+.controles { display:flex; align-items:center; gap:12px; }
+.contador { min-width:78px; text-align:center; font-weight:600; color:var(--tinta); font-size:15px;
+  font-variant-numeric:tabular-nums; }
+.contador span { color:var(--gris-claro); font-weight:500; }
+
+/* ===== diapositivas y animaciones ===== */
+.slide { position:absolute; left:64px; right:64px; top:108px; bottom:82px; display:flex; flex-direction:column;
+  opacity:0; visibility:hidden; transform:translateX(80px);
+  transition:opacity .4s ease, transform .6s var(--curva), visibility 0s .6s; }
+.slide.antes { transform:translateX(-80px); }
+.slide.activa { opacity:1; visibility:visible; transform:none; transition-delay:0s; }
+.slide.animada .a { animation:subir .75s var(--curva) both; animation-delay:calc(var(--d, 0) * 1s); }
+.slide.animada .a.izq { animation-name:izq; }
+.slide.animada .a.der { animation-name:der; }
+.slide.animada .a.pop { animation-name:pop; }
+.slide.animada .a.fade { animation-name:fade; }
+@keyframes subir { from { opacity:0; transform:translateY(26px); } to { opacity:1; transform:none; } }
+@keyframes izq { from { opacity:0; transform:translateX(-40px); } to { opacity:1; transform:none; } }
+@keyframes der { from { opacity:0; transform:translateX(40px); } to { opacity:1; transform:none; } }
+@keyframes pop { 0% { opacity:0; transform:scale(.7); } 70% { transform:scale(1.04); } 100% { opacity:1; transform:none; } }
+@keyframes fade { from { opacity:0; } to { opacity:1; } }
+
+/* título en dos tonos, como el saludo de la app */
+.titulo { margin-bottom:22px; }
+.titulo h2 { font-size:42px; line-height:1.14; letter-spacing:-.028em; font-weight:600; margin-top:10px; }
+.titulo h2 span { display:block; font-weight:300; color:var(--gris); }
+.cuerpo { flex:1; min-height:0; position:relative; }
+
+/* ===== piezas de la app ===== */
+.insignia { display:inline-block; padding:4px 13px; border-radius:999px; font-size:13.5px; font-weight:600;
+  border:1px solid var(--borde); background:#fff; vertical-align:middle; white-space:nowrap; }
+.insignia.oscura { background:var(--tinta); border-color:var(--tinta); color:#fff; }
+.insignia.ambar { background:#fdf0da; border-color:#f2d59f; color:#835300; }
+.insignia.verde { background:#e9f3da; border-color:#c8dea3; color:#3d5c11; }
+.insignia.coral { background:#fbe5e1; border-color:#f0c0b8; color:#8f2a1d; }
+.panel { background:#fff; border-radius:30px; padding:24px 28px; box-shadow:var(--sombra); }
+.tono { border-radius:32px; padding:26px 28px; color:#fff; box-shadow:0 22px 40px -26px rgba(30,30,20,.6);
+  position:relative; overflow:hidden; }
+.tono.oliva { background:radial-gradient(circle at 12% 96%, #c9da62 0, rgba(201,218,98,0) 58%),
+  radial-gradient(circle at 92% 6%, #8d9c3c 0, rgba(141,156,60,0) 55%), linear-gradient(160deg,#262f10,#5d6d22); }
+.tono.niebla { background:radial-gradient(circle at 85% 12%, #f4e3d3 0, rgba(244,227,211,0) 60%),
+  radial-gradient(circle at 10% 90%, #e3ecd2 0, rgba(227,236,210,0) 55%), #fff; color:var(--tinta); }
+.tono.noche { background:radial-gradient(circle at 90% 8%, #4b4b45 0, rgba(75,75,69,0) 55%), #151515; }
+.tono .insignia { color:var(--tinta); }
+.trama { height:18px; opacity:.45; background-image:radial-gradient(currentColor 1.1px, transparent 1.4px);
+  background-size:9px 9px; }
+.aro { width:46px; height:46px; flex:none; border-radius:50%; border:1px solid currentColor; display:grid;
+  place-items:center; }
+.ic { width:21px; height:21px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round;
+  stroke-linejoin:round; flex:none; }
+.gigante { font-weight:300; letter-spacing:-.045em; line-height:1; font-variant-numeric:tabular-nums; }
+.meta { color:var(--gris); font-size:14.5px; }
+.nota { color:var(--gris); font-size:14.5px; margin-top:14px; }
+.tramo { border-radius:18px; padding:12px 18px; font-size:15px; color:var(--gris); }
+.tramo strong { display:block; color:var(--tinta); font-size:24px; font-weight:500; letter-spacing:-.02em; }
+.t-ambar { background:linear-gradient(180deg,#fdf0da,#fbf6ea); }
+.t-coral { background:linear-gradient(180deg,#fbe2dd,#faefec); }
+.t-verde { background:linear-gradient(180deg,#e6f2d6,#f1f6e8); }
+.dato { border:1px solid var(--borde); border-radius:22px; padding:12px 18px; background:#fff; }
+.dato > span { display:block; color:var(--gris); font-size:13.5px; line-height:1.3; }
+.dato strong { display:block; font-size:32px; font-weight:300; letter-spacing:-.025em; font-variant-numeric:tabular-nums; }
+.boton { height:46px; padding:0 24px; border-radius:999px; border:1px solid var(--borde); background:#fff; font-weight:600;
+  font-size:15px; display:inline-flex; align-items:center; justify-content:center; gap:9px;
+  transition:transform .15s, border-color .15s, box-shadow .2s; }
+.boton:hover { border-color:var(--tinta); transform:translateY(-2px); }
+.boton.negro { background:var(--tinta); border-color:var(--tinta); color:#fff; }
+.boton.pulsado { transform:scale(.94); box-shadow:0 0 0 8px rgba(20,20,20,.14); }
+
+/* medidor con aguja */
+.medidor .pista { position:relative; display:flex; gap:8px; margin-top:20px; }
+.medidor .zona { height:42px; border-radius:14px; font-size:13.5px; color:#4d4d47; display:flex; align-items:center;
+  justify-content:center; white-space:nowrap; overflow:hidden; }
+.medidor .aguja { position:absolute; top:-12px; height:62px; width:3px; margin-left:-1.5px; background:var(--tinta);
+  left:0; transition:left 1.1s var(--curva); }
+.medidor .aguja::before { content:""; position:absolute; top:-5px; left:-5.5px; border:7px solid transparent;
+  border-top:9px solid var(--tinta); }
+
+/* ---------- 1 · portada ---------- */
+#portada { flex-direction:row; align-items:center; gap:40px; }
+#portada .texto { width:800px; }
+#portada h1 { font-size:80px; line-height:1.04; letter-spacing:-.045em; font-weight:700; margin:22px 0 18px; }
+#portada h1 span { display:block; font-weight:300; color:var(--gris); }
+#portada .bajada { font-size:21px; color:var(--gris); max-width:640px; }
+.equipo { display:flex; flex-wrap:wrap; gap:9px; margin:28px 0 30px; max-width:720px; }
+.equipo span { border:1px solid var(--borde); background:#fff; border-radius:999px; padding:7px 16px; font-size:15px; }
+.teclas { display:flex; gap:18px; align-items:center; color:var(--gris); font-size:14.5px; }
+kbd { font:600 13px Manrope, sans-serif; border:1px solid var(--borde); border-bottom-width:3px; background:#fff;
+  border-radius:8px; padding:2px 8px; color:var(--tinta); }
+.pila { flex:1; height:600px; position:relative; }
+.aviso { position:absolute; width:318px; background:#fff; border-radius:30px; padding:14px; box-shadow:var(--sombra); }
+.aviso .foto { height:132px; border-radius:20px; display:block; width:100%; }
+.aviso .cont { padding:12px 8px 4px; }
+.aviso b { font-size:17px; display:block; }
+.aviso .precio { font-size:34px; font-weight:300; letter-spacing:-.03em; display:block; line-height:1.25; }
+.flota { animation:flotar 6s ease-in-out infinite; }
+@keyframes flotar { 50% { transform:translateY(-12px); } }
+.pregunta-flot { position:absolute; right:20px; top:482px; z-index:4; background:var(--tinta); color:#fff; padding:16px 26px;
+  border-radius:999px; font-weight:600; font-size:19px; box-shadow:0 20px 34px -14px rgba(20,20,20,.55); }
+.pregunta-flot::after { content:""; position:absolute; inset:-7px; border-radius:999px; border:2px solid var(--tinta);
+  animation:onda 2.2s ease-out infinite; }
+@keyframes onda { from { opacity:.5; transform:scale(.96); } to { opacity:0; transform:scale(1.14); } }
+
+/* ---------- 2 · problema ---------- */
+.tres { display:grid; grid-template-columns:repeat(3,1fr); gap:24px; height:420px; }
+.tres .tono { display:flex; flex-direction:column; }
+.tres h3 { font-size:28px; font-weight:600; letter-spacing:-.02em; margin:18px 0 6px; }
+.tres p { font-size:18px; opacity:.88; }
+.demo-mini { margin-top:auto; height:136px; position:relative; }
+.precios { display:flex; gap:10px; align-items:flex-end; height:100%; }
+.precios div { flex:1; background:rgba(255,255,255,.15); border:1px solid rgba(255,255,255,.35); border-radius:18px;
+  padding:14px 8px; text-align:center; font-weight:600; font-size:18px; }
+.precios small { display:block; font-weight:400; opacity:.75; font-size:13px; }
+.fila-r { position:absolute; left:0; right:0; height:38px; border-radius:14px; background:#fff; border:1px solid var(--borde);
+  display:flex; align-items:center; padding:0 16px; font-size:15px; justify-content:space-between; }
+.slide.animada .trepa { animation:trepa 3.6s var(--curva) 1.2s infinite; z-index:2; background:var(--tinta); color:#fff;
+  border-color:var(--tinta); }
+.slide.animada .baja1 { animation:bajar 3.6s var(--curva) 1.2s infinite; }
+@keyframes trepa { 0%,20% { transform:none; } 45%,85% { transform:translateY(-92px); } 100% { transform:none; } }
+@keyframes bajar { 0%,20% { transform:none; } 45%,85% { transform:translateY(46px); } 100% { transform:none; } }
+.contra { display:grid; gap:9px; }
+.contra div { display:flex; justify-content:space-between; align-items:center; border:1px solid var(--borde);
+  border-radius:15px; padding:6px 16px; background:#fff; font-size:16px; }
+.slide.animada .contra div { animation:subir .6s var(--curva) both, marcar 2.4s ease infinite;
+  animation-delay:calc(var(--d) * 1s), calc(var(--d) * 1s + 1s); }
+@keyframes marcar { 50% { background:#fbe5e1; border-color:#e9a99e; } }
+.franja { margin-top:26px; display:flex; align-items:center; gap:18px; padding:20px 28px; font-size:19px; }
+
+/* ---------- 3 · voces ---------- */
+.voces { display:grid; grid-template-columns:1fr 1fr; gap:24px; height:100%; }
+.voz { display:flex; flex-direction:column; justify-content:space-between; padding:30px 34px; }
+.voz p { font-size:27px; line-height:1.36; font-weight:300; letter-spacing:-.015em; }
+.voz .quien { display:flex; align-items:center; gap:14px; font-weight:600; font-size:16px; }
+.voz .quien small { display:block; font-weight:400; color:var(--gris); font-size:14px; }
+.tono.voz .quien small { color:inherit; opacity:.75; }
+
+/* ---------- 4 · costo ---------- */
+.balanza { position:relative; height:300px; }
+.viga { position:absolute; left:110px; right:110px; top:150px; height:8px; border-radius:8px; background:var(--tinta);
+  transform-origin:50% 50%; }
+.slide.animada .viga { animation:inclinar 1.8s cubic-bezier(.35,1.5,.5,1) .7s both; }
+@keyframes inclinar { from { transform:rotate(0); } to { transform:rotate(-5.5deg); } }
+.plato { position:absolute; bottom:8px; width:500px; border-radius:28px; padding:18px 26px; min-height:128px; }
+.plato.l { left:-70px; } .plato.r { right:-70px; width:420px; }
+.plato h3 { font-size:22px; margin:6px 0 2px; }
+.plato p { font-size:16.5px; color:#4d4d47; }
+.apoyo { position:absolute; left:50%; top:158px; margin-left:-46px; border:46px solid transparent; border-top:0;
+  border-bottom:96px solid var(--borde); }
+.zonas { display:grid; grid-template-columns:1.2fr 1.5fr 1fr; gap:12px; margin-top:20px; }
+.zonas .tramo { padding:18px 24px; font-size:16.5px; }
+.bloqueada { border:2px dashed var(--gris-claro); background:transparent; }
+
+/* ---------- 5 · recorrido ---------- */
+.linea { position:relative; display:grid; grid-template-columns:repeat(6,1fr); gap:18px; padding-top:70px; }
+.linea::before { content:""; position:absolute; left:100px; right:100px; top:25px; height:3px; background:var(--tinta);
+  transform-origin:0 50%; transform:scaleX(0); }
+.slide.animada .linea::before { animation:crecer 1.6s var(--curva) .35s forwards; }
+@keyframes crecer { to { transform:scaleX(1); } }
+.etapa { position:relative; text-align:left; border:0; background:#fff; border-radius:28px; padding:22px 20px; height:360px;
+  box-shadow:var(--sombra); display:flex; flex-direction:column; gap:10px; transition:box-shadow .2s, outline-color .2s;
+  outline:2px solid transparent; }
+.etapa:hover { outline-color:var(--tinta); }
+.etapa .nodo { position:absolute; top:-70px; left:50%; margin-left:-26px; width:52px; height:52px; border-radius:50%;
+  background:var(--tinta); color:#fff; display:grid; place-items:center; font-weight:700; font-size:15px;
+  border:5px solid var(--fondo); }
+.etapa h3 { font-size:21px; line-height:1.2; letter-spacing:-.015em; }
+.etapa p { font-size:15.5px; color:var(--gris); }
+.etapa em { font-style:normal; font-size:14px; font-weight:600; }
+.etapa .dibujo { width:76px; height:76px; margin:auto; color:var(--gris-claro); stroke-width:1; }
+
+/* ---------- 6 · fuentes ---------- */
+.fuentes { display:grid; grid-template-columns:repeat(3,1fr); gap:24px; }
+.fuentes .tono { height:300px; display:flex; flex-direction:column; justify-content:space-between; }
+.fuentes .cab { display:flex; align-items:center; gap:14px; font-size:20px; font-weight:600; }
+.fuentes .gigante { font-size:76px; }
+.fuentes p { font-size:16px; opacity:.85; }
+.cuatro { display:grid; grid-template-columns:repeat(4,1fr); gap:18px; margin-top:24px; }
+
+/* ---------- 7 · capas ---------- */
+.capas { display:flex; align-items:stretch; height:380px; }
+.capa { width:252px; padding:24px 22px; display:flex; flex-direction:column; gap:12px; }
+.capa .sello { width:58px; height:58px; border-radius:20px; display:grid; place-items:center; }
+.capa h3 { font-size:25px; letter-spacing:-.02em; }
+.capa p { font-size:15.5px; color:var(--gris); }
+.capa .abajo { margin-top:auto; border-top:1px solid var(--borde); padding-top:12px; }
+.capa .abajo b { display:block; font-size:26px; font-weight:500; letter-spacing:-.02em; }
+.capa .abajo span { font-size:13.5px; color:var(--gris); }
+.tubo { width:53px; position:relative; }
+.tubo::before { content:""; position:absolute; left:6px; right:6px; top:50%; border-top:2px dashed var(--gris-claro); }
+.tubo i { position:absolute; top:50%; margin-top:-5px; width:11px; height:11px; border-radius:50%; background:var(--tinta);
+  left:0; opacity:0; }
+.slide.animada .tubo i { animation:fluir 1.8s linear infinite; }
+.tubo i:nth-child(2) { animation-delay:.6s !important; } .tubo i:nth-child(3) { animation-delay:1.2s !important; }
+@keyframes fluir { 0% { left:0; opacity:0; } 20%,80% { opacity:1; } 100% { left:42px; opacity:0; } }
+
+/* ---------- 8 y 9 · gold ---------- */
+.dos-col { display:grid; grid-template-columns:520px 1fr; gap:24px; height:100%; }
+.pila-cifras { display:flex; flex-direction:column; gap:18px; }
+.pila-cifras .tono { flex:1; display:flex; flex-direction:column; justify-content:center; padding:18px 30px; }
+.pila-cifras .gigante { font-size:62px; }
+.pila-cifras p { font-size:16px; margin-top:4px; }
+.barras-h { display:flex; flex-direction:column; gap:26px; margin-top:28px; }
+.bh { display:grid; grid-template-columns:260px 1fr 80px; align-items:center; gap:16px; font-size:17px; }
+.bh .riel { height:30px; background:var(--fondo); border-radius:999px; overflow:hidden; }
+.bh .riel i { display:block; height:100%; width:var(--w); border-radius:999px; background:var(--tinta); transform-origin:0 50%; }
+.slide.animada .bh .riel i { animation:crecer-x 1.2s var(--curva) calc(var(--d) * 1s) both; }
+@keyframes crecer-x { from { transform:scaleX(0); } to { transform:scaleX(1); } }
+.bh b { font-variant-numeric:tabular-nums; text-align:right; }
+.columnas { display:flex; align-items:flex-end; gap:20px; height:335px; padding:0 8px; margin-top:20px;
+  border-bottom:1px solid var(--borde); }
+.col { flex:1; height:100%; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; gap:7px;
+  position:relative; }
+.col i { width:100%; border-radius:14px 14px 5px 5px; background:#cfcfc8; transform-origin:50% 100%; }
+.col.pico i { background:linear-gradient(180deg,#d9695a,#e9a13b); }
+.col b { font-size:14.5px; font-variant-numeric:tabular-nums; }
+.slide.animada .col i { animation:crecer-y 1.1s var(--curva) calc(var(--d) * 1s) both; }
+@keyframes crecer-y { from { transform:scaleY(0); } to { transform:scaleY(1); } }
+.ejes { display:flex; gap:20px; padding:8px 8px 0; }
+.ejes span { flex:1; text-align:center; font-size:13.5px; color:var(--gris); }
+
+/* ---------- 10 · errores de datos ---------- */
+.arreglos { display:flex; flex-direction:column; gap:12px; }
+.arreglo { display:grid; grid-template-columns:1fr 230px 60px 230px; align-items:center; gap:14px; padding:16px 30px;
+  border-radius:26px; }
+.arreglo h3 { font-size:20px; letter-spacing:-.01em; }
+.arreglo p { color:var(--gris); font-size:15px; }
+.antes-v, .ahora-v { font-size:34px; font-weight:300; letter-spacing:-.025em; text-align:center;
+  font-variant-numeric:tabular-nums; border-radius:18px; padding:5px 0; }
+.antes-v { background:#fbe5e1; color:#8f2a1d; text-decoration:line-through; text-decoration-thickness:2px; }
+.ahora-v { background:#e9f3da; color:#2f470c; font-weight:500; }
+.flecha { display:grid; place-items:center; }
+
+/* ---------- 11 · etiquetado ---------- */
+.dona-caja { display:flex; align-items:center; gap:34px; height:100%; }
+.dona { position:relative; width:330px; height:330px; flex:none; }
+.dona svg { transform:rotate(-90deg); width:100%; height:100%; }
+.dona circle { fill:none; stroke-width:15; }
+.slide.animada .dona circle.s { animation:arco 1.4s var(--curva) calc(var(--d) * 1s) both; }
+@keyframes arco { from { stroke-dasharray:0 100; } }
+.dona .centro { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+.dona .centro .gigante { font-size:80px; }
+.leyenda { display:flex; flex-direction:column; gap:16px; font-size:17px; }
+.leyenda div { display:grid; grid-template-columns:16px 52px 1fr; align-items:center; gap:12px; }
+.leyenda i { width:16px; height:16px; border-radius:6px; }
+.leyenda b { font-size:22px; font-weight:600; text-align:right; }
+
+/* ---------- 12 · experimentos ---------- */
+.puntos { display:flex; flex-direction:column; margin-top:6px; }
+.exp { display:grid; grid-template-columns:46px 270px 1fr 62px; align-items:center; gap:10px; height:34.5px;
+  font-size:15px; border-radius:12px; padding:0 10px; }
+.exp .id { font-weight:700; }
+.exp .pista { position:relative; height:100%; }
+.exp .pista::before { content:""; position:absolute; left:0; right:0; top:50%; border-top:1px solid var(--borde); }
+.exp .palo { position:absolute; left:0; top:50%; height:3px; margin-top:-1.5px; background:#c9c9c2; width:var(--x);
+  transform-origin:0 50%; }
+.exp .bola { position:absolute; top:50%; left:var(--x); width:15px; height:15px; margin:-7.5px 0 0 -7.5px; border-radius:50%;
+  background:var(--tinta); }
+.slide.animada .exp .palo { animation:crecer-x .9s var(--curva) calc(var(--d) * 1s) both; }
+.slide.animada .exp .bola { animation:pop .5s var(--curva) calc(var(--d) * 1s + .7s) both; }
+.exp b { text-align:right; font-variant-numeric:tabular-nums; }
+.exp.base .bola { background:var(--gris-claro); }
+.exp.neg { background:#fbe5e1; } .exp.neg .bola { background:var(--coral); }
+.exp.gana { background:#e9f3da; } .exp.gana .bola { background:var(--verde); }
+.eje-ap { display:grid; grid-template-columns:46px 270px 1fr 62px; gap:10px; padding:2px 10px 0; font-size:12.5px;
+  color:var(--gris); }
+.eje-ap div { grid-column:3; display:flex; justify-content:space-between; }
+
+/* ---------- 13 · texto ---------- */
+.terminal { font-family:"Source Code Pro", Consolas, ui-monospace, monospace; font-size:17px; line-height:1.7;
+  background:#fafaf8; border:1px solid var(--borde); border-radius:20px; padding:16px 20px; min-height:92px; }
+.marca-pii { background:var(--tinta); color:#fff; border-radius:8px; padding:1px 8px; font-weight:600; }
+.reps { display:grid; grid-template-columns:repeat(4,1fr); gap:18px; margin-top:22px; }
+.reps .panel { height:286px; display:flex; flex-direction:column; gap:12px; }
+.reps h3 { font-size:22px; }
+.reps p { font-size:17.5px; color:var(--gris); }
+.reps .ej { margin-top:auto; font-size:16px; background:var(--fondo); border-radius:15px; padding:12px 14px; }
+
+/* ---------- 14 · waffle ---------- */
+.waffles { display:grid; grid-template-columns:repeat(3,1fr); gap:24px; }
+.waffles .panel { height:408px; display:flex; flex-direction:column; align-items:center; gap:12px; padding:18px; }
+.waffles .cab { display:flex; justify-content:space-between; align-items:center; width:100%; padding:0 8px; }
+.waffle { display:grid; grid-template-columns:repeat(10,19px); gap:7px; }
+.waffle i { width:19px; height:19px; border-radius:50%; background:#e9e9e4; }
+.slide.animada .waffle i.si { animation:prender .4s ease calc(var(--d) * 1s) both; }
+@keyframes prender { from { background:#e9e9e4; transform:scale(.5); } to { background:var(--c); transform:scale(1); } }
+.waffle i.si { background:var(--c); }
+.waffles .cifron { font-size:46px; font-weight:300; letter-spacing:-.035em; line-height:1; }
+.waffles .cifron small { font-size:18px; color:var(--gris); letter-spacing:0; }
+.aviso-caja { margin-top:20px; display:flex; gap:16px; align-items:center; border-radius:24px; padding:16px 24px;
+  background:#fdf0da; border:1px solid #f2d59f; font-size:16.5px; color:#5f3c00; }
+
+/* ---------- 15 · text-to-sql ---------- */
+.consulta { display:grid; grid-template-columns:790px 1fr; gap:24px; height:458px; }
+.burbuja { background:var(--tinta); color:#fff; border-radius:26px 26px 6px 26px; padding:16px 22px; font-size:18px;
+  min-height:86px; font-weight:500; }
+pre { font-family:"Source Code Pro", Consolas, ui-monospace, monospace; font-size:16px; line-height:1.62; white-space:pre-wrap;
+  background:#fff; border:1px solid var(--borde); border-radius:24px; padding:18px 24px; margin-top:16px; height:270px; }
+pre .k { color:#7b3fb5; font-weight:600; } pre .s { color:#3d7a1f; }
+.cursor::after { content:"▍"; animation:parpadeo .8s steps(2) infinite; }
+@keyframes parpadeo { 50% { opacity:0; } }
+table { width:100%; border-collapse:collapse; font-size:15.5px; }
+th { text-align:left; color:var(--gris); font-weight:600; font-size:13px; padding:9px 12px; background:#f7f7f5; }
+th:first-child { border-radius:12px 0 0 12px; } th:last-child { border-radius:0 12px 12px 0; }
+td { padding:12px; border-bottom:1px solid var(--borde); font-variant-numeric:tabular-nums; }
+tbody tr { opacity:0; transform:translateX(20px); transition:opacity .4s, transform .4s var(--curva); }
+tbody tr.ver { opacity:1; transform:none; }
+.pasos-sql { display:flex; gap:10px; align-items:center; margin-top:18px; }
+.paso-sql { flex:1; border:1px solid var(--borde); border-radius:20px; background:#fff; padding:11px 18px;
+  transition:background .3s, color .3s, border-color .3s; }
+.paso-sql b { display:block; font-size:16px; } .paso-sql span { font-size:13.5px; color:var(--gris); }
+.paso-sql.on { background:var(--tinta); border-color:var(--tinta); color:#fff; } .paso-sql.on span { color:#c9c9c2; }
+
+/* ---------- 16 · gerencia ---------- */
+.gerencia { display:grid; grid-template-columns:1fr 400px; gap:24px; height:100%; }
+.preg { display:grid; grid-template-columns:46px 1fr 250px; align-items:center; gap:18px; border:1px solid var(--borde);
+  background:#fff; border-radius:24px; padding:0 22px; height:91px; margin-bottom:13px; }
+.preg .num { width:44px; height:44px; border-radius:50%; background:var(--tinta); color:#fff; display:grid;
+  place-items:center; font-weight:700; }
+.preg p { font-size:16.5px; font-weight:500; line-height:1.35; }
+.preg .resp { text-align:right; }
+.preg .resp b { display:block; font-size:25px; font-weight:500; letter-spacing:-.02em; }
+.preg .resp span { font-size:13.5px; color:var(--gris); display:block; line-height:1.3; }
+
+/* ---------- 17 · arquitectura del agente ---------- */
+.diagrama { position:relative; height:462px; }
+.diagrama > svg { position:absolute; inset:0; width:1472px; height:462px; }
+.diagrama path { fill:none; stroke:var(--gris-claro); stroke-width:2.2; stroke-dasharray:6 8; }
+.slide.animada .diagrama path { animation:correr 1.1s linear infinite; }
+@keyframes correr { to { stroke-dashoffset:-28; } }
+.nodo-d { position:absolute; border-radius:24px; background:#fff; box-shadow:var(--sombra); padding:14px 20px;
+  display:flex; flex-direction:column; justify-content:center; gap:4px; }
+.nodo-d b { font-size:19px; display:flex; align-items:center; gap:10px; }
+.nodo-d span { font-size:14.5px; color:var(--gris); line-height:1.35; }
+.nodo-d.negro { background:var(--tinta); color:#fff; } .nodo-d.negro span { color:#c9c9c2; }
+.herr { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+.herr .insignia { font-weight:500; font-family:"Source Code Pro", Consolas, monospace; font-size:13px; }
+.cierre-franja { display:flex; align-items:center; gap:16px; padding:17px 28px; margin-top:18px; font-size:17.5px; }
+
+/* ---------- 18 · matriz ---------- */
+.escalera { display:grid; grid-template-columns:repeat(5,1fr); gap:18px; align-items:end; height:442px; }
+.nivel { border-radius:28px; background:#fff; box-shadow:var(--sombra); padding:20px; display:flex; flex-direction:column;
+  gap:9px; }
+.nivel .cod { font-size:50px; font-weight:300; line-height:1; letter-spacing:-.04em; }
+.nivel h3 { font-size:19px; line-height:1.2; }
+.nivel p { font-size:15px; color:var(--gris); }
+.nivel .pie { margin-top:auto; display:flex; flex-direction:column; gap:8px; align-items:flex-start; }
+.nivel .caso { font-size:13.5px; background:var(--fondo); border-radius:14px; padding:8px 12px; width:100%; }
+.nivel.n3 { background:linear-gradient(180deg,#fbe2dd,#fff 75%); }
+.nivel.n4 { background:radial-gradient(circle at 90% 6%, #4b4b45 0, rgba(75,75,69,0) 55%), #151515; color:#fff; }
+.nivel.n4 p { color:#c9c9c2; } .nivel.n4 .caso { background:rgba(255,255,255,.12); }
+
+/* ---------- 19 · demo del agente ---------- */
+.demo { display:grid; grid-template-columns:540px 1fr; gap:24px; height:100%; }
+.campo { border:1px solid var(--borde); border-radius:18px; padding:14px 18px; min-height:112px; font-size:17px;
+  background:var(--fondo); margin:8px 0 16px; }
+.paso { opacity:0; transform:translateY(18px); transition:opacity .45s, transform .45s var(--curva); display:none; }
+.paso.existe { display:block; } .paso.ver { opacity:1; transform:none; }
+.decision { display:flex; align-items:center; gap:10px; font-size:15.5px; font-weight:600; padding:2px 4px; }
+.caja-paso { border:1px solid var(--borde); border-radius:22px; background:#fff; padding:13px 20px; }
+.pasos-demo { display:flex; flex-direction:column; gap:10px; }
+.datos3 { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:8px; }
+.datos3 .dato { padding:6px 16px; border-radius:18px; } .datos3 .dato strong { font-size:27px; }
+.girando { width:17px; height:17px; border-radius:50%; border:2px solid var(--borde); border-top-color:var(--tinta);
+  animation:girar .8s linear infinite; display:inline-block; }
+@keyframes girar { to { transform:rotate(360deg); } }
+.estado-app { display:flex; align-items:center; gap:10px; margin-top:18px; font-size:14.5px; color:var(--gris); min-height:22px; }
+
+/* ---------- 20 · demo duplicados ---------- */
+.selector { display:flex; gap:10px; margin-bottom:18px; }
+.dup { display:grid; grid-template-columns:560px 1fr; gap:24px; height:416px; }
+.ficha-n { display:flex; flex-direction:column; gap:12px; }
+.ficha-n h3 { font-size:19px; line-height:1.35; }
+.ficha-n .datos3 { grid-template-columns:1.6fr 1fr 1fr; }
+.ficha-n .datos3 strong { white-space:nowrap; }
+.ficha-n .desc { font-size:15.5px; color:var(--gris); }
+.cambia { animation:subir .5s var(--curva); }
+
+/* ---------- 21 · resultados ---------- */
+.sistemas { display:grid; grid-template-columns:repeat(3,1fr); gap:24px; }
+.sistemas .tono { height:392px; display:flex; flex-direction:column; justify-content:space-between; }
+.sistemas h3 { font-size:21px; display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.sistemas .gigante { font-size:100px; }
+.sistemas .gigante small { font-size:34px; opacity:.6; letter-spacing:0; }
+.filas { display:flex; flex-direction:column; }
+.filas div { display:flex; justify-content:space-between; border-top:1px solid rgba(128,128,120,.35); padding:9px 0;
+  font-size:16px; }
+.filas b { font-variant-numeric:tabular-nums; }
+.mal { color:#b3261e; }
+
+/* ---------- 22 y 23 ---------- */
+.cuatro-g { display:grid; grid-template-columns:1fr 1fr; gap:22px; height:100%; }
+.caso-e { display:flex; flex-direction:column; justify-content:center; gap:12px; padding:24px 30px; }
+.caso-e h3 { font-size:23px; line-height:1.3; letter-spacing:-.015em; font-weight:600; }
+.caso-e p { font-size:17px; color:var(--gris); }
+.caso-e .arreglo-t { display:flex; gap:12px; align-items:flex-start; background:#e9f3da; border-radius:18px;
+  padding:12px 16px; color:#2f470c; font-size:16px; }
+.lista { list-style:none; display:flex; flex-direction:column; gap:14px; margin-top:20px; }
+.lista li { display:flex; gap:16px; align-items:flex-start; font-size:17.5px; line-height:1.4; }
+.lista li .aro { width:36px; height:36px; border-color:var(--borde); }
+
+/* ---------- 24 · cierre ---------- */
+#fin { justify-content:center; align-items:center; text-align:center; }
+#fin h1 { font-size:76px; line-height:1.08; letter-spacing:-.045em; font-weight:700; margin:20px 0 30px; }
+#fin h1 span { display:block; font-weight:300; color:var(--gris); }
+.resumen { display:grid; grid-template-columns:repeat(4,250px); gap:18px; margin-bottom:36px; text-align:left; }
+.resumen .dato strong { font-size:40px; }
+
+/* ===== menú de diapositivas ===== */
+#menu { position:fixed; inset:0; z-index:30; background:rgba(243,243,241,.93); backdrop-filter:blur(14px);
+  display:flex; flex-direction:column; padding:3vh 4vw; opacity:0; visibility:hidden; transition:opacity .25s, visibility 0s .25s; }
+#menu.abierto { opacity:1; visibility:visible; transition-delay:0s; }
+.menu-cab { display:flex; justify-content:space-between; align-items:center; margin-bottom:2vh; gap:16px; }
+.menu-cab b { font-size:clamp(20px,2.4vw,32px); letter-spacing:-.025em; }
+.menu-cab b span { font-weight:300; color:var(--gris); }
+#rejilla { display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:12px; overflow:auto; padding:4px;
+  align-content:start; }
+.mini { text-align:left; background:#fff; border:1px solid var(--borde); border-radius:22px; padding:14px 16px;
+  min-height:108px; display:flex; flex-direction:column; justify-content:space-between; gap:8px;
+  transition:transform .15s, border-color .15s; }
+.mini:hover { border-color:var(--tinta); transform:translateY(-3px); }
+.mini small { color:var(--gris); font-size:12px; display:flex; justify-content:space-between; }
+.mini b { font-size:15.5px; line-height:1.3; font-weight:600; }
+.mini.actual { background:var(--tinta); border-color:var(--tinta); color:#fff; } .mini.actual small { color:#c9c9c2; }
+#menu.abierto .mini { animation:subir .45s var(--curva) both; animation-delay:calc(var(--i) * 14ms); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration:.01ms !important; animation-delay:0s !important;
+    animation-iteration-count:1 !important; transition-duration:.01ms !important; }
+}
+</style>
+</head>
+<body>
+
+<!-- íconos de línea, los mismos de la app y algunos más -->
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-casa" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></symbol>
+  <symbol id="i-tarea" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="3"/><path d="M9 4h6"/><path d="M8.5 13l2.5 2.5 4.5-5"/></symbol>
+  <symbol id="i-alerta" viewBox="0 0 24 24"><path d="M12 4l9 16H3z"/><path d="M12 10v4"/><path d="M12 17.2v.1"/></symbol>
+  <symbol id="i-robot" viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="11" rx="4"/><path d="M12 8V4"/><path d="M9 13v.1M15 13v.1"/></symbol>
+  <symbol id="i-reglas" viewBox="0 0 24 24"><path d="M4 7h16M4 12h10M4 17h13"/></symbol>
+  <symbol id="i-copia" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="3"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+  <symbol id="i-vuelta" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.5-5.8"/><path d="M20 3v5h-5"/></symbol>
+  <symbol id="i-choque" viewBox="0 0 24 24"><path d="M7 8h13M16 4l4 4-4 4"/><path d="M17 16H4M8 12l-4 4 4 4"/></symbol>
+  <symbol id="i-izq" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+  <symbol id="i-der" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-ok" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></symbol>
+  <symbol id="i-base" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol>
+  <symbol id="i-archivo" viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/></symbol>
+  <symbol id="i-rayo" viewBox="0 0 24 24"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></symbol>
+  <symbol id="i-tabla" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="3"/><path d="M4 10h16M10 10v9"/></symbol>
+  <symbol id="i-estrella" viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .8-4.4 4.2 1.1 6L12 16.7 6.700 19.600l1.100-6L3.400 9.400l6-.8z"/></symbol>
+  <symbol id="i-escudo" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6z"/></symbol>
+  <symbol id="i-persona" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4.500 4-6.500 8-6.500s7 2 8 6.500"/></symbol>
+  <symbol id="i-lupa" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.500"/><path d="M16 16l5 5"/></symbol>
+</svg>
+
+<div id="progreso"></div>
+
+<div id="escenario">
+<header>
+  <div class="marca">
+    <div class="logo"><svg class="ic"><use href="#i-casa"/></svg></div>
+    <div><b>Properati · Catálogo</b><span>Equipo 9 · ODD · Ciencia de Datos 2026</span></div>
+  </div>
+  <nav id="secciones" aria-label="Secciones"></nav>
+</header>
+
+<main>
+
+<!-- 1 ============================================================ -->
+<section class="slide" id="portada" data-seccion="Inicio" data-titulo="Portada">
+  <div class="texto">
+    <span class="insignia oscura a" style="--d:.1">Trabajo práctico integrador · Situación 9</span>
+    <h1 class="a" style="--d:.2">Avisos a unificar<span>o corregir.</span></h1>
+    <p class="bajada a" style="--d:.35">Calidad del catálogo de Properati: encontrar duplicados, republicaciones y
+      contradicciones, con evidencia para que decida una persona.</p>
+    <div class="equipo a" style="--d:.5">
+      <span>Sabrina Araujo</span><span>Máximo Ferrazzano</span><span>Paula Kozak Riehme</span>
+      <span>Santiago Leconte</span><span>Matías Rodríguez Scornik</span>
+    </div>
+    <div class="teclas a" style="--d:.65">
+      <button class="boton negro" data-ir="siguiente">Empezar <svg class="ic"><use href="#i-der"/></svg></button>
+      <span><kbd>←</kbd> <kbd>→</kbd> avanzar</span><span><kbd>M</kbd> menú</span><span><kbd>F</kbd> pantalla completa</span>
+    </div>
+  </div>
+  <div class="pila">
+    <div class="a der" style="--d:.5"><div class="aviso flota" style="left:0; top:0;">
+      <svg class="foto" data-foto="#c9d7a8,#eef3df"></svg>
+      <div class="cont"><span class="insignia">Carga manual</span><span class="precio">USD 129.000</span>
+        <b>Depto 3 ambientes · Caballito</b><span class="meta">Inmobiliaria A</span></div></div></div>
+    <div class="a der" style="--d:.75"><div class="aviso flota" style="right:0; top:128px; animation-delay:-2s">
+      <svg class="foto" data-foto="#f1cfa6,#fbeedd"></svg>
+      <div class="cont"><span class="insignia">Feed automático</span><span class="precio">USD 137.500</span>
+        <b>3 amb luminoso en Caballito</b><span class="meta">Inmobiliaria B</span></div></div></div>
+    <div class="a der" style="--d:1"><div class="aviso flota" style="left:0; top:310px; animation-delay:-4s">
+      <svg class="foto" data-foto="#e6b8b0,#f8e6e2"></svg>
+      <div class="cont"><span class="insignia">Otra publicación</span><span class="precio">USD 125.000</span>
+        <b>Departamento 2 amb Caballito</b><span class="meta">Inmobiliaria C</span></div></div></div>
+    <div class="a pop" style="--d:1.5"><div class="pregunta-flot">¿Es la misma propiedad?</div></div>
+    <span class="meta a fade" style="--d:1.7; position:absolute; right:6px; bottom:-8px;">Ejemplo ilustrativo</span>
+  </div>
+</section>
+
+<!-- 2 ============================================================ -->
+<section class="slide" data-seccion="Problema" data-titulo="Qué está pasando">
+  <div class="titulo a"><span class="insignia">El problema</span>
+    <h2>El comprador no puede confiar en lo que ve.<span>Son tres problemas distintos que se tocan.</span></h2></div>
+  <div class="cuerpo">
+    <div class="tres">
+      <article class="tono oliva a" style="--d:.2">
+        <div class="aro"><svg class="ic"><use href="#i-copia"/></svg></div>
+        <h3>Duplicados</h3><p>El mismo departamento aparece varias veces, de distintas inmobiliarias y con precios distintos.</p>
+        <div class="demo-mini"><div class="precios">
+          <div class="a" style="--d:.9; height:82px">129.000<small>aviso 1</small></div>
+          <div class="a" style="--d:1.1; height:112px">137.500<small>aviso 2</small></div>
+          <div class="a" style="--d:1.3; height:68px; padding-top:9px">125.000<small>aviso 3</small></div>
+        </div></div>
+      </article>
+      <article class="tono niebla a" style="--d:.4">
+        <div class="aro"><svg class="ic"><use href="#i-vuelta"/></svg></div>
+        <h3>Republicaciones</h3><p>Se baja un aviso viejo y se vuelve a subir para que parezca nuevo y suba en los resultados.</p>
+        <div class="demo-mini">
+          <div class="fila-r baja1" style="top:0"><span>1 · Aviso de ayer</span><span class="meta">nuevo</span></div>
+          <div class="fila-r baja1" style="top:46px"><span>2 · Aviso de la semana</span><span class="meta">7 días</span></div>
+          <div class="fila-r trepa" style="top:92px"><span>↻ Aviso “republicado”</span><span>¿nuevo?</span></div>
+        </div>
+      </article>
+      <article class="tono niebla a" style="--d:.6">
+        <div class="aro"><svg class="ic"><use href="#i-choque"/></svg></div>
+        <h3>Contradicciones</h3><p>El mismo aviso dice cosas distintas según dónde se lo lea.</p>
+        <div class="demo-mini"><div class="contra">
+          <div style="--d:1"><span>Título</span><b>3 ambientes</b></div>
+          <div style="--d:1.3"><span>Ficha</span><b>2 ambientes</b></div>
+          <div style="--d:1.6"><span>Descripción</span><b>4 ambientes</b></div>
+        </div></div>
+      </article>
+    </div>
+    <div class="panel franja a" style="--d:.9">
+      <div class="aro"><svg class="ic"><use href="#i-alerta"/></svg></div>
+      <div>Entran avisos todos los días por <b>tres caminos</b> y <b>ninguno verifica</b> si la propiedad ya estaba publicada.
+        Un equipo de pocas personas no puede revisar cientos de miles a mano.</div>
+    </div>
+  </div>
+</section>
+
+<!-- 3 ============================================================ -->
+<section class="slide" data-seccion="Problema" data-titulo="Las voces del área">
+  <div class="titulo a"><span class="insignia">El problema</span>
+    <h2>Un mismo catálogo, cuatro miradas.<span>Cualquier solución tiene que responderles a todas.</span></h2></div>
+  <div class="cuerpo"><div class="voces">
+    <article class="tono oliva voz a izq" style="--d:.2"><p>«Los compradores se quejan de ver la misma propiedad varias veces y con precios distintos.»</p>
+      <div class="quien"><div class="aro"><svg class="ic"><use href="#i-persona"/></svg></div><div>Responsable del catálogo<small>hace el pedido</small></div></div></article>
+    <article class="panel voz a der" style="--d:.45"><p>«Yo cargo todo prolijo y aparezco abajo, y la de al lado sube el mismo aviso cada quince días y aparece primero.»</p>
+      <div class="quien"><div class="aro"><svg class="ic"><use href="#i-casa"/></svg></div><div>Inmobiliaria que publica bien<small>quiere competir en igualdad</small></div></div></article>
+    <article class="panel voz a izq" style="--d:.7"><p>«Me sacaron un aviso porque dijeron que era duplicado. Era <b>otro departamento</b> del mismo edificio.»</p>
+      <div class="quien"><div class="aro" style="color:var(--coral)"><svg class="ic"><use href="#i-alerta"/></svg></div><div>Inmobiliaria unificada por error<small>pierde una publicación que paga</small></div></div></article>
+    <article class="tono noche voz a der" style="--d:.95"><p>«Antes de sancionar a una inmobiliaria necesitamos pruebas, no sospechas.»</p>
+      <div class="quien"><div class="aro"><svg class="ic"><use href="#i-escudo"/></svg></div><div>Área legal<small>exige evidencia que resista</small></div></div></article>
+  </div></div>
+</section>
+
+<!-- 4 ============================================================ -->
+<section class="slide" data-seccion="Problema" data-titulo="El costo de equivocarse">
+  <div class="titulo a"><span class="insignia">La decisión que ordena todo</span>
+    <h2>Equivocarse no cuesta lo mismo en las dos direcciones.<span>Preferimos dejar un duplicado antes que juntar dos propiedades distintas.</span></h2></div>
+  <div class="cuerpo">
+    <div class="balanza a fade" style="--d:.2; margin:0 180px;">
+      <div class="apoyo"></div><div class="viga"></div>
+      <div class="plato l t-coral a" style="--d:.9; bottom:-4px"><span class="insignia coral">El error caro</span>
+        <h3>Unificar avisos distintos</h3><p>La inmobiliaria pierde una publicación paga y reclama.</p></div>
+      <div class="plato r panel a" style="--d:1.2; bottom:156px"><span class="insignia">Pesa menos</span>
+        <h3>Dejar un duplicado</h3><p>El comprador sigue viendo un repetido.</p></div>
+    </div>
+    <div class="zonas">
+      <div class="tramo t-coral a" style="--d:1.5"><strong>No unificar</strong>Probabilidad baja: se publica.</div>
+      <div class="tramo t-ambar a" style="--d:1.7"><strong>Revisión humana</strong>Los casos dudosos y las alertas los decide una persona.</div>
+      <div class="tramo bloqueada a" style="--d:1.9"><strong style="color:var(--gris)">Unificación automática</strong>Todavía no está habilitada.</div>
+    </div>
+  </div>
+</section>
+
+<!-- 5 ============================================================ -->
+<section class="slide" data-seccion="Problema" data-titulo="El recorrido">
+  <div class="titulo a"><span class="insignia">El recorrido</span>
+    <h2>Seis etapas, cada una apoyada en la anterior.<span>Tocá una para saltar ahí.</span></h2></div>
+  <div class="cuerpo"><div class="linea" style="margin-top:14px">
+    <button class="etapa a" style="--d:.3" data-ir="2"><span class="nodo">E0</span><h3>El problema</h3><p>Qué significa “misma propiedad”, qué cuesta cada error y qué datos no se pueden usar.</p><svg class="ic dibujo"><use href="#i-alerta"/></svg><em>Ficha del equipo</em></button>
+    <button class="etapa a" style="--d:.5" data-ir="6"><span class="nodo">E1</span><h3>Ingeniería de datos</h3><p>Capas Bronze, Silver y Gold, más un modelo estrella.</p><svg class="ic dibujo"><use href="#i-base"/></svg><em>1,19 M de avisos</em></button>
+    <button class="etapa a" style="--d:.7" data-ir="11"><span class="nodo">E2</span><h3>Variables y modelos</h3><p>Etiquetado a mano y modelos contra una línea base.</p><svg class="ic dibujo"><use href="#i-tarea"/></svg><em>AP 0,71 → 0,91</em></button>
+    <button class="etapa a" style="--d:.9" data-ir="13"><span class="nodo">E3</span><h3>Texto</h3><p>Datos personales ocultos y descripciones como evidencia.</p><svg class="ic dibujo"><use href="#i-archivo"/></svg><em>AP 0,96</em></button>
+    <button class="etapa a" style="--d:1.1" data-ir="15"><span class="nodo">E4</span><h3>Preguntas en castellano</h3><p>Text-to-SQL que muestra la consulta y las filas.</p><svg class="ic dibujo"><use href="#i-lupa"/></svg><em>96 % a 100 % correctas</em></button>
+    <button class="etapa a" style="--d:1.3" data-ir="17"><span class="nodo">E5</span><h3>Agente</h3><p>Propone tareas y alertas. Una persona aprueba.</p><svg class="ic dibujo"><use href="#i-robot"/></svg><em>27 de 27 casos</em></button>
+  </div></div>
+</section>
+
+<!-- 6 ============================================================ -->
+<section class="slide" data-seccion="Datos" data-titulo="Las fuentes">
+  <div class="titulo a"><span class="insignia">E1 · Ingeniería de datos</span>
+    <h2>Tres caminos de entrada.<span>Formatos, calidades y períodos distintos.</span></h2></div>
+  <div class="cuerpo">
+    <div class="fuentes">
+      <article class="tono oliva a" style="--d:.2"><div class="cab"><div class="aro"><svg class="ic"><use href="#i-casa"/></svg></div>Catálogo</div>
+        <div><div class="gigante" data-n="992192">992.192</div><p>avisos cargados por las inmobiliarias · CSV</p></div><div class="trama"></div></article>
+      <article class="tono niebla a" style="--d:.4"><div class="cab"><div class="aro"><svg class="ic"><use href="#i-rayo"/></svg></div>Feed automático</div>
+        <div><div class="gigante" data-n="210553">210.553</div><p>avisos de las inmobiliarias grandes · 14 JSON mensuales</p></div><div class="trama"></div></article>
+      <article class="tono noche a" style="--d:.6"><div class="cab"><div class="aro"><svg class="ic"><use href="#i-tabla"/></svg></div>Red del NEA</div>
+        <div><div class="gigante" data-n="2500">2.500</div><p>propiedades de Resistencia y Corrientes · planillas Excel</p></div><div class="trama"></div></article>
+    </div>
+    <div class="cuatro">
+      <div class="dato a" style="--d:.8"><span>Historial de publicación</span><strong data-n="2190475">2.190.475</strong><span>eventos de alta, baja y precio</span></div>
+      <div class="dato a" style="--d:.9"><span>CRM (SQLite)</span><strong data-n="7">7</strong><span>tablas: inmobiliarias, publicaciones y más</span></div>
+      <div class="dato a" style="--d:1"><span>Reclamos</span><strong data-n="5285">5.285</strong><span>solo para analizar, no entran al detector</span></div>
+      <div class="dato a" style="--d:1.1"><span>Dólar oficial (fuente externa)</span><strong data-n="678">678</strong><span>cotizaciones para comparar ARS y USD</span></div>
+    </div>
+    <p class="nota a fade" style="--d:1.3">Corte de los sistemas internos: 31 de julio de 2026. Cada aviso conserva su fuente y su identificador original.</p>
+  </div>
+</section>
+
+<!-- 7 ============================================================ -->
+<section class="slide" data-seccion="Datos" data-titulo="Arquitectura en capas">
+  <div class="titulo a"><span class="insignia">E1 · Ingeniería de datos</span>
+    <h2>De archivos crudos a datos que se pueden preguntar.<span>Cada capa se deriva de la anterior y se puede regenerar.</span></h2></div>
+  <div class="cuerpo">
+    <div class="capas">
+      <article class="panel capa a" style="--d:.2"><div class="sello" style="background:var(--fondo)"><svg class="ic"><use href="#i-archivo"/></svg></div>
+        <h3>Raw</h3><p>Los archivos originales, sin tocar, con su huella SHA-256.</p><div class="abajo"><b>1.205.245</b><span>filas de avisos</span></div></article>
+      <div class="tubo"><i></i><i></i><i></i></div>
+      <article class="panel capa a" style="--d:.45"><div class="sello" style="background:#f3dcc4"><svg class="ic"><use href="#i-base"/></svg></div>
+        <h3>Bronze</h3><p>Copia en Parquet con trazabilidad: de dónde y cuándo llegó cada dato.</p><div class="abajo"><b>12 tablas</b><span>+ tipo de cambio · 77 s</span></div></article>
+      <div class="tubo"><i></i><i></i><i></i></div>
+      <article class="panel capa a" style="--d:.7"><div class="sello" style="background:#e1e1dd"><svg class="ic"><use href="#i-lupa"/></svg></div>
+        <h3>Silver</h3><p>Tipos, fechas, monedas y geografía normalizados. Lo que no entra va a cuarentena.</p><div class="abajo"><b>1.186.296</b><span>avisos + 18.949 fuera del país</span></div></article>
+      <div class="tubo"><i></i><i></i><i></i></div>
+      <article class="panel capa a" style="--d:.95"><div class="sello" style="background:#f6dd9a"><svg class="ic"><use href="#i-copia"/></svg></div>
+        <h3>Gold</h3><p>Avisos unificados, pares candidatos, republicaciones, contradicciones y resumen mensual.</p><div class="abajo"><b>5 tablas</b><span>sugerencias para revisar · 114 s</span></div></article>
+      <div class="tubo"><i></i><i></i><i></i></div>
+      <article class="tono noche capa a" style="--d:1.2"><div class="sello" style="background:rgba(255,255,255,.14)"><svg class="ic"><use href="#i-estrella"/></svg></div>
+        <h3>Estrella</h3><p style="color:#c9c9c2">Modelo dimensional sobre Gold, pensado para analizar y preguntar.</p><div class="abajo" style="border-color:#444"><b>4 + 5</b><span style="color:#c9c9c2">hechos y dimensiones</span></div></article>
+    </div>
+    <div class="cuatro" style="grid-template-columns:repeat(3,1fr)">
+      <div class="tramo t-verde a" style="--d:1.5"><strong>Cierra la cuenta</strong>1.186.296 aceptados + 18.949 en cuarentena = 1.205.245</div>
+      <div class="tramo t-ambar a" style="--d:1.65"><strong>Todo local con DuckDB</strong>1 GB de memoria y 2 hilos por conexión</div>
+      <div class="tramo t-coral a" style="--d:1.8"><strong>Control técnico ≠ verdad</strong>Se validan claves y relaciones, no que dos avisos sean el mismo</div>
+    </div>
+    <p class="nota a fade" style="--d:2">Tiempos y filas de las capas: corrida del 9 de noviembre de 2026.</p>
+  </div>
+</section>
+
+<!-- 8 ============================================================ -->
+<section class="slide" data-seccion="Datos" data-titulo="Lo que sale de Gold">
+  <div class="titulo a"><span class="insignia">E1 · Resultados de Gold</span>
+    <h2>Candidatos, no certezas.<span>Gold señala dónde mirar; ninguna alerta prueba una infracción.</span></h2></div>
+  <div class="cuerpo"><div class="dos-col">
+    <div class="pila-cifras">
+      <div class="tono oliva a izq" style="--d:.2"><div class="gigante" data-n="3940820">3.940.820</div><p>pares candidatos a ser la misma propiedad · 395.338 entre fuentes distintas</p></div>
+      <div class="tono niebla a izq" style="--d:.4"><div class="gigante" data-n="5453">5.453</div><p>republicaciones: baja y nueva alta del mismo aviso (todas del feed)</p></div>
+      <div class="tono noche a izq" style="--d:.6"><div class="gigante" data-n="20007">20.007</div><p>alertas de contradicción dentro de un aviso</p></div>
+    </div>
+    <div class="panel a der" style="--d:.5"><h3 style="font-size:21px">Contradicciones por tipo</h3>
+      <div class="barras-h">
+        <div class="bh"><span>Superficie</span><div class="riel"><i style="--w:100%; --d:.8"></i></div><b>8.463</b></div>
+        <div class="bh"><span>Ambientes</span><div class="riel"><i style="--w:68%; --d:.95"></i></div><b>5.751</b></div>
+        <div class="bh"><span>Precio que falta, está en el texto</span><div class="riel"><i style="--w:40.3%; --d:1.1"></i></div><b>3.408</b></div>
+        <div class="bh"><span>Dormitorios</span><div class="riel"><i style="--w:25.1%; --d:1.25"></i></div><b>2.126</b></div>
+        <div class="bh"><span>Operación (venta o alquiler)</span><div class="riel"><i style="--w:3.1%; --d:1.4"></i></div><b>259</b></div>
+      </div>
+      <p class="nota" style="margin-top:34px">Las alertas textuales son reglas principalmente sobre el título y controles de los campos.
+        Cada una guarda el fragmento que la disparó.</p>
+    </div>
+  </div></div>
+</section>
+
+<!-- 9 ============================================================ -->
+<section class="slide" data-seccion="Datos" data-titulo="Republicaciones por mes">
+  <div class="titulo a"><span class="insignia">E1 · Resultados de Gold</span>
+    <h2>Las republicaciones se disparan entre marzo y mayo.<span>En marzo y abril aparecen las únicas inmobiliarias con riesgo alto.</span></h2></div>
+  <div class="cuerpo">
+    <div class="panel a" style="--d:.15; padding-bottom:20px">
+      <div style="display:flex; justify-content:space-between; align-items:center">
+        <h3 style="font-size:19px">Republicaciones registradas por mes</h3>
+        <span class="insignia coral">Meses con alguna inmobiliaria por encima de 5</span></div>
+      <div class="columnas" id="cols"></div><div class="ejes" id="ejes"></div>
+    </div>
+    <div class="cuatro" style="grid-template-columns:repeat(3,1fr); margin-top:18px">
+      <div class="tramo t-ambar a" style="--d:1.4"><strong>1 en marzo</strong>inmobiliaria con más de 5 republicaciones</div>
+      <div class="tramo t-coral a" style="--d:1.55"><strong>4 en abril</strong>con un máximo de 6 en el mes</div>
+      <div class="tramo t-verde a" style="--d:1.7"><strong>0 en julio</strong>“este mes”: el máximo fue 3</div>
+    </div>
+  </div>
+</section>
+
+<!-- 10 =========================================================== -->
+<section class="slide" data-seccion="Datos" data-titulo="Errores que corregimos">
+  <div class="titulo a"><span class="insignia">E1 · Calidad</span>
+    <h2>Revisar los datos cambió los resultados.<span>Cinco errores que encontramos y corregimos.</span></h2></div>
+  <div class="cuerpo"><div class="arreglos">
+    <div class="panel arreglo a" style="--d:.2"><div><h3>Precios del historial mal leídos</h3><p>“370.000” se interpretaba como 370.</p></div>
+      <div class="antes-v a pop" style="--d:.55">332.014</div><div class="flecha"><svg class="ic"><use href="#i-der"/></svg></div><div class="ahora-v a pop" style="--d:.85">0</div></div>
+    <div class="panel arreglo a" style="--d:.4"><div><h3>Fechas de captación interpretadas</h3><p>No se entendía ninguna.</p></div>
+      <div class="antes-v a pop" style="--d:.75">0</div><div class="flecha"><svg class="ic"><use href="#i-der"/></svg></div><div class="ahora-v a pop" style="--d:1.05">476.175</div></div>
+    <div class="panel arreglo a" style="--d:.6"><div><h3>Pares candidatos</h3><p>Un dato faltante contaba como coincidencia.</p></div>
+      <div class="antes-v a pop" style="--d:.95">6.721.148</div><div class="flecha"><svg class="ic"><use href="#i-der"/></svg></div><div class="ahora-v a pop" style="--d:1.25">3.940.820</div></div>
+    <div class="panel arreglo a" style="--d:.8"><div><h3>Republicaciones</h3><p>Se inferían por parecido; ahora salen del historial.</p></div>
+      <div class="antes-v a pop" style="--d:1.15">1.022.181</div><div class="flecha"><svg class="ic"><use href="#i-der"/></svg></div><div class="ahora-v a pop" style="--d:1.45">5.453</div></div>
+    <div class="panel arreglo a" style="--d:1"><div><h3>El grupo de propiedad más grande</h3><p>Avisos juntados como si fueran la misma. Sigue siendo heurístico.</p></div>
+      <div class="antes-v a pop" style="--d:1.35">16.612</div><div class="flecha"><svg class="ic"><use href="#i-der"/></svg></div><div class="ahora-v a pop" style="--d:1.65">345</div></div>
+  </div></div>
+</section>
+
+<!-- 11 =========================================================== -->
+<section class="slide" data-seccion="Modelos" data-titulo="Etiquetado a mano">
+  <div class="titulo a"><span class="insignia">E2 · Evidencia</span>
+    <h2>No había una lista de respuestas correctas.<span>La armamos etiquetando pares de avisos a mano.</span></h2></div>
+  <div class="cuerpo"><div class="dos-col" style="grid-template-columns:860px 1fr">
+    <div class="panel a izq" style="--d:.2"><div class="dona-caja" style="justify-content:center; gap:56px">
+      <div class="dona">
+        <svg viewBox="0 0 120 120">
+          <circle class="s" cx="60" cy="60" r="50" pathLength="100" stroke="#d9695a" style="--d:.5; stroke-dasharray:47.1 100; stroke-dashoffset:0"></circle>
+          <circle class="s" cx="60" cy="60" r="50" pathLength="100" stroke="#7fa636" style="--d:.7; stroke-dasharray:21.35 100; stroke-dashoffset:-47.5"></circle>
+          <circle class="s" cx="60" cy="60" r="50" pathLength="100" stroke="#e9a13b" style="--d:.9; stroke-dasharray:8.85 100; stroke-dashoffset:-69.25"></circle>
+          <circle class="s" cx="60" cy="60" r="50" pathLength="100" stroke="#c9c9c2" style="--d:1.1; stroke-dasharray:21.1 100; stroke-dashoffset:-78.5"></circle>
+        </svg>
+        <div class="centro"><div class="gigante" data-n="400">400</div><span class="meta">pares etiquetados</span></div>
+      </div>
+      <div class="leyenda">
+        <div class="a der" style="--d:.7"><i style="background:#d9695a"></i><b>190</b><span>distinta propiedad</span></div>
+        <div class="a der" style="--d:.85"><i style="background:#7fa636"></i><b>87</b><span>misma propiedad</span></div>
+        <div class="a der" style="--d:1"><i style="background:#e9a13b"></i><b>37</b><span>distinta, mismo edificio</span></div>
+        <div class="a der" style="--d:1.15"><i style="background:#c9c9c2"></i><b>86</b><span>no sé</span></div>
+      </div>
+    </div></div>
+    <div style="display:flex; flex-direction:column; gap:16px">
+      <div class="tono oliva a der" style="--d:.5; padding:22px 28px"><p style="font-size:21px; line-height:1.4"><b>“Misma propiedad”</b> es la misma unidad física. Compartir edificio, dirección o coordenadas no alcanza.</p></div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px">
+        <div class="dato a" style="--d:.8"><span>Revisados por dos personas</span><strong data-n="100">100</strong></div>
+        <div class="dato a" style="--d:.9"><span>Utilizables para el modelo</span><strong data-n="314">314</strong></div>
+        <div class="dato a" style="--d:1"><span>Acuerdo entre revisores</span><strong><span data-n="90">90</span> %</strong></div>
+        <div class="dato a" style="--d:1.1"><span>Kappa de Cohen</span><strong data-n="0.84" data-dec="2">0,84</strong></div>
+      </div>
+      <div class="tramo t-ambar a" style="--d:1.35">Los desacuerdos se resolvieron en equipo. Los grupos de avisos parecidos quedan del mismo lado al validar, para que el modelo no “vea la respuesta”.</div>
+    </div>
+  </div></div>
+</section>
+
+<!-- 12 =========================================================== -->
+<section class="slide" data-seccion="Modelos" data-titulo="Experimentos de modelos">
+  <div class="titulo a"><span class="insignia">E2 · Variables y modelos</span>
+    <h2>Aprender de los ejemplos le gana a la regla fija.<span>Doce experimentos anotados, incluido uno que no funcionó.</span></h2></div>
+  <div class="cuerpo"><div class="dos-col" style="grid-template-columns:960px 1fr">
+    <div class="panel a" style="--d:.15; padding:14px 18px"><div class="puntos" id="exps"></div>
+      <div class="eje-ap"><div><span>0,65</span><span>0,75</span><span>0,85</span><span>0,95</span></div></div>
+      <p class="meta" style="margin:6px 10px 0; font-size:13.5px">AP (precisión promedio): 1 es perfecto. Predicciones fuera de muestra sobre 314 pares.</p></div>
+    <div style="display:flex; flex-direction:column; gap:14px">
+      <div class="tono oliva a der" style="--d:1.3; padding:20px 28px"><span>Modelo elegido · E11, boosting</span>
+        <div class="gigante" style="font-size:80px; margin:6px 0" data-n="0.91" data-dec="2">0,91</div><span>de AP, contra 0,71 de la regla</span></div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px">
+        <div class="dato a" style="--d:1.5"><span>Precisión (umbral 0,78)</span><strong data-n="0.96" data-dec="2">0,96</strong></div>
+        <div class="dato a" style="--d:1.6"><span>Recall</span><strong data-n="0.74" data-dec="2">0,74</strong></div>
+      </div>
+      <div class="tramo t-verde a" style="--d:1.8; font-size:14.5px"><b style="color:var(--tinta)">Lo que más separa:</b> la diferencia de precio y la distancia.</div>
+      <div class="tramo t-coral a" style="--d:1.95; font-size:14.5px"><b style="color:var(--tinta)">Negativo (E07):</b> el historial de la inmobiliaria no mejora; describe a quien publica, no a la unidad.</div>
+      <div class="tramo t-ambar a" style="--d:2.1; font-size:14.5px"><b style="color:var(--tinta)">Fuga detectada:</b> quitamos una variable que usaba bajas futuras.</div>
+    </div>
+  </div></div>
+</section>
+
+<!-- 13 =========================================================== -->
+<section class="slide" data-seccion="Texto" data-titulo="Texto: privacidad y variables" data-demo="pii">
+  <div class="titulo a"><span class="insignia">E3 · NLP</span>
+    <h2>Las descripciones traen pistas, y también datos personales.<span>Primero se ocultan; recién después se usan.</span></h2></div>
+  <div class="cuerpo">
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:18px">
+      <div class="a izq" style="--d:.2"><p class="meta" style="margin-bottom:6px">Entra (ejemplo inventado)</p><div class="terminal" id="pii-in"></div></div>
+      <div class="a der" style="--d:.35"><p class="meta" style="margin-bottom:6px">Sale, con reglas y sin mandar nada afuera</p><div class="terminal" id="pii-out"></div></div>
+    </div>
+    <div class="reps">
+      <article class="panel a" style="--d:.7"><h3>1 · Básicas</h3><p>¿La descripción es idéntica? ¿Cuánto cambia el largo? ¿Cuántos avisos la repiten?</p><div class="ej">Un texto copiado vale más si es poco común.</div></article>
+      <article class="panel a" style="--d:.85"><h3>2 · TF-IDF</h3><p>Parecido por las palabras que comparten título y descripción.</p><div class="ej">0,91 en duplicados contra 0,73 en unidades distintas del mismo edificio.</div></article>
+      <article class="panel a" style="--d:1"><h3>3 · Pistas con reglas</h3><p>Piso, lote, unidad y códigos que se nombran en el texto.</p><div class="ej">“piso 3” y “piso 7” → probablemente no son la misma.</div></article>
+      <article class="panel a" style="--d:1.15"><h3>4 · Embeddings</h3><p>Parecido por significado, con un modelo local y multilingüe.</p><div class="ej">Casi todo le parece similar: no sumó al modelo final.</div></article>
+    </div>
+    <p class="nota a fade" style="--d:1.4">El ocultado es por reglas y no es completo: pueden escaparse teléfonos raros o nombres sin una palabra que los anuncie.</p>
+  </div>
+</section>
+
+<!-- 14 =========================================================== -->
+<section class="slide" data-seccion="Texto" data-titulo="Texto: resultados">
+  <div class="titulo a"><span class="insignia">E3 · Resultados</span>
+    <h2>Con texto, encuentra más duplicados.<span>De 87 duplicados reales, cuántos encuentra con al menos 95 % de precisión.</span></h2></div>
+  <div class="cuerpo">
+    <div class="waffles">
+      <article class="panel a" style="--d:.2"><div class="cab"><b>Sin texto</b><span class="insignia">AP 0,908</span></div>
+        <div class="waffle" data-si="49" data-c="#9b9b94" data-desde=".5"></div><div class="cifron">49 <small>de 87 · 1 falso positivo</small></div></article>
+      <article class="panel a" style="--d:.4"><div class="cab"><b>Modelo de E2</b><span class="insignia">AP 0,910</span></div>
+        <div class="waffle" data-si="64" data-c="#e9a13b" data-desde=".9"></div><div class="cifron">64 <small>de 87 · 3 falsos positivos</small></div></article>
+      <article class="panel a" style="--d:.6; outline:3px solid var(--verde)"><div class="cab"><b>Con texto (propuesto)</b><span class="insignia verde">AP 0,964</span></div>
+        <div class="waffle" data-si="75" data-c="#7fa636" data-desde="1.3"></div><div class="cifron">75 <small>de 87 · 3 falsos positivos</small></div></article>
+    </div>
+    <div class="aviso-caja a" style="--d:2.2"><svg class="ic"><use href="#i-alerta"/></svg>
+      <div><b>Letra chica:</b> esas cifras eligen el umbral mirando los mismos pares. Eligiéndolo aparte, encuentra ~75 contra ~55,
+        pero marca mal 5,1 pares contra 3,7. <b>Por eso la revisión sigue siendo humana.</b></div></div>
+    <p class="nota a fade" style="--d:2.4">Propuesto: regresión logística (T08), umbral 0,73. Con la misma familia y sin texto, el AP era 0,902. Sumar solo TF-IDF a E2 (T03), o embeddings al modelo final (T11), no mejoró.</p>
+  </div>
+</section>
+
+<!-- 15 =========================================================== -->
+<section class="slide" data-seccion="Consultas" data-titulo="Text-to-SQL en vivo" data-demo="sql">
+  <div class="titulo a" style="display:flex; justify-content:space-between; align-items:flex-end">
+    <div><span class="insignia">E4 · Text-to-SQL</span>
+      <h2>Se pregunta en castellano.<span>Se ve la consulta y las filas en las que se basa.</span></h2></div>
+    <button class="boton" data-repetir><svg class="ic"><use href="#i-vuelta"/></svg>Repetir</button></div>
+  <div class="cuerpo">
+    <div class="consulta">
+      <div><div class="burbuja a" style="--d:.2" id="sql-preg"></div><pre id="sql-codigo"></pre></div>
+      <div class="panel a der" style="--d:.35; padding:20px">
+        <div style="display:flex; justify-content:space-between; margin-bottom:10px"><b>Respuesta</b><span class="meta" id="sql-filas"></span></div>
+        <table><thead><tr><th>Inmobiliaria</th><th>Mes</th><th>En 30 días</th></tr></thead><tbody id="sql-tabla">
+          <tr><td>Godoy &amp; Peralta</td><td>2026-03</td><td>5</td></tr>
+          <tr><td>Gutiérrez - Ferreyra</td><td>2026-04</td><td>6</td></tr>
+          <tr><td>Martínez - Domínguez</td><td>2026-04</td><td>3</td></tr>
+          <tr><td>Ferreyra &amp; Torres</td><td>2026-04</td><td>6</td></tr>
+          <tr><td>Las Toninas</td><td>2026-04</td><td>4</td></tr>
+        </tbody></table>
+        <p class="nota" style="font-size:13px">Animación con la consulta de referencia de la pregunta 5, ejecutada sobre Gold del 27/11/2026.</p>
+      </div>
+    </div>
+    <div class="pasos-sql">
+      <div class="paso-sql" data-p="0"><b>1 · Generar</b><span>El modelo escribe SQL desde el contrato de datos</span></div>
+      <div class="paso-sql" data-p="1"><b>2 · Validar</b><span>Una sola sentencia SELECT, sin leer archivos</span></div>
+      <div class="paso-sql" data-p="2"><b>3 · Ejecutar</b><span>Solo lectura, 200 filas y 60 s como tope</span></div>
+      <div class="paso-sql" data-p="3"><b>4 · Corregir</b><span>Si falla, reintenta (hasta 3 intentos)</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- 16 =========================================================== -->
+<section class="slide" data-seccion="Consultas" data-titulo="Las cinco preguntas de la gerencia">
+  <div class="titulo a"><span class="insignia">E4 · Resultados</span>
+    <h2>Las cinco preguntas de la gerencia.<span>Hoy cada una necesitaba que alguien armara la consulta.</span></h2></div>
+  <div class="cuerpo"><div class="gerencia">
+    <div>
+      <div class="preg a izq" style="--d:.2"><span class="num">1</span><p>¿Qué inmobiliarias republicaron más de cinco avisos este mes?</p><div class="resp"><b>Ninguna</b><span>julio 2026 · marzo: 1, abril: 4</span></div></div>
+      <div class="preg a izq" style="--d:.35"><span class="num">2</span><p>¿Cuántos avisos activos son la misma propiedad publicada más de una vez, y de qué fuente vienen?</p><div class="resp"><b>Por fuente</b><span>sobre grupos todavía preliminares</span></div></div>
+      <div class="preg a izq" style="--d:.5"><span class="num">3</span><p>¿Qué avisos tienen ambientes o superficies contradictorias entre título, ficha y descripción?</p><div class="resp"><b data-n="14126">14.126</b><span>avisos con alerta registrada</span></div></div>
+      <div class="preg a izq" style="--d:.65"><span class="num">4</span><p>¿Qué avisos de esta semana necesitan que los revise una persona?</p><div class="resp"><b data-n="3567">3.567</b><span>altas del 25 al 31 de julio</span></div></div>
+      <div class="preg a izq" style="--d:.8"><span class="num">5</span><p>¿Qué inmobiliarias llegaron a riesgo de sanción alto, en qué mes y cuántas republicaciones fueron en 30 días?</p><div class="resp"><b>5 inmobiliarias</b><span>1 en marzo y 4 en abril</span></div></div>
+    </div>
+    <div style="display:flex; flex-direction:column; gap:16px">
+      <div class="tono oliva a der" style="--d:.9; flex:1; display:flex; flex-direction:column; justify-content:center">
+        <span>26 preguntas de prueba</span><div class="gigante" style="font-size:72px; margin:10px 0">96–100 %</div>
+        <span>correctas según la corrida: 26/26 con Gemini Flash-Lite y 25/26 con Groq (28/11)</span></div>
+      <div class="tono niebla a der" style="--d:1.1; padding:22px 28px"><b>Sabe decir “no sé”</b>
+        <p style="font-size:15.5px; margin-top:6px">Siempre reconoció lo que los datos no responden: teléfonos, visitas o la política de publicación.</p></div>
+      <div class="tramo t-ambar a der" style="--d:1.3; font-size:14.5px"><b style="color:var(--tinta)">Sin RAG:</b> la política de publicación no vino en los datos, y no la inventamos.</div>
+    </div>
+  </div></div>
+</section>
+
+<!-- 17 =========================================================== -->
+<section class="slide" data-seccion="Agente" data-titulo="Cómo decide el agente">
+  <div class="titulo a"><span class="insignia">E5 · Agentes</span>
+    <h2>No usar un agente cuando una función alcanza.<span>El código elige el camino. El agente entra solo si hay que interpretar.</span></h2></div>
+  <div class="cuerpo">
+    <div class="diagrama">
+      <svg viewBox="0 0 1472 462" class="a fade" style="--d:.9">
+        <path d="M250 80 C300 80 290 225 340 225"/><path d="M250 225 H340"/><path d="M250 370 C300 370 290 225 340 225"/>
+        <path d="M580 225 C640 225 620 105 680 105"/><path d="M580 225 C640 225 620 345 680 345"/>
+        <path d="M960 105 C1010 105 995 175 1050 175"/><path d="M960 345 C1010 345 995 175 1050 175"/>
+        <path d="M1261 328 V360"/>
+      </svg>
+      <div class="nodo-d a izq" style="--d:.2; left:0; top:30px; width:250px; height:100px"><b>Pregunta</b><span>de la gerencia o un pedido libre</span></div>
+      <div class="nodo-d a izq" style="--d:.3; left:0; top:175px; width:250px; height:100px"><b>Cierre de mes</b><span>evento</span></div>
+      <div class="nodo-d a izq" style="--d:.4; left:0; top:320px; width:250px; height:100px"><b>Avisos nuevos</b><span>un CSV o el lote de un día</span></div>
+      <div class="nodo-d negro a pop" style="--d:.6; left:340px; top:152px; width:240px; height:146px"><b><svg class="ic"><use href="#i-choque"/></svg>Enrutador</b><span>Es una función, no un modelo. Ante la duda, va al agente.</span></div>
+      <div class="nodo-d a" style="--d:.8; left:680px; top:38px; width:280px; height:134px"><b><svg class="ic"><use href="#i-reglas"/></svg>Reglas fijas</b><span>Eventos, comparar dos avisos y consultas claras. Nunca crean acciones desde un texto libre.</span></div>
+      <div class="nodo-d a" style="--d:.95; left:680px; top:278px; width:280px; height:134px"><b><svg class="ic"><use href="#i-robot"/></svg>Agente</b><span>Interpreta, encadena pasos, respeta un “no” y explica. Gemini con respaldo Groq, tope de 8 llamadas.</span></div>
+      <div class="nodo-d a der" style="--d:1.15; left:1050px; top:22px; width:422px; height:306px; justify-content:flex-start"><b>8 herramientas</b>
+        <span>Lectura</span><div class="herr" style="margin-top:2px"><span class="insignia">consultar_datos</span><span class="insignia">inmobiliarias_en_riesgo</span><span class="insignia">evidencia_inmobiliaria</span><span class="insignia">comparar_avisos</span><span class="insignia">consultar_revision_duplicados</span></div>
+        <span style="margin-top:8px">Automática y reversible</span><div class="herr" style="margin-top:2px"><span class="insignia ambar">ingresar_avisos_nuevos</span></div>
+        <span style="margin-top:8px">Acciones simuladas</span><div class="herr" style="margin-top:2px"><span class="insignia verde">crear_tarea_revision</span><span class="insignia coral">proponer_alerta_sancion</span></div></div>
+      <div class="nodo-d negro a" style="--d:1.35; left:1050px; top:360px; width:422px; height:96px"><b><svg class="ic"><use href="#i-persona"/></svg>Una persona</b><span>Aprueba o rechaza las alertas y decide los duplicados.</span></div>
+    </div>
+    <div class="panel cierre-franja a" style="--d:1.6"><div class="aro" style="width:38px; height:38px"><svg class="ic"><use href="#i-escudo"/></svg></div>
+      <div>El agente <b>no puede</b> unificar avisos, confirmar duplicados ni sancionar: esas herramientas no existen.</div></div>
+  </div>
+</section>
+
+<!-- 18 =========================================================== -->
+<section class="slide" data-seccion="Agente" data-titulo="Matriz de criterios">
+  <div class="titulo a"><span class="insignia">E5 · Matriz de criterios</span>
+    <h2>El nivel lo calcula el código.<span>El agente lo cita y lo explica, pero no lo decide.</span></h2></div>
+  <div class="cuerpo">
+    <div class="escalera">
+      <article class="nivel a" style="--d:.2; height:282px"><div class="cod">C0</div><h3>Sin acción</h3><p>Riesgo bajo, o medio aislado.</p><div class="pie"><span class="insignia">Ninguna</span></div></article>
+      <article class="nivel a" style="--d:.35; height:322px"><div class="cod">C1</div><h3>Seguimiento</h3><p>Riesgo medio en el mes y medio o alto en 3 de los últimos 6.</p><div class="pie"><span class="insignia ambar">Tarea agrupada</span></div></article>
+      <article class="nivel a" style="--d:.5; height:362px"><div class="cod">C2</div><h3>Revisión prioritaria</h3><p>Riesgo alto con menos del 80 % de republicaciones dentro de 30 días.</p><div class="pie"><div class="caso"><b>Las Toninas</b>, abril: 4 de 6</div><span class="insignia ambar">Tarea de revisión</span></div></article>
+      <article class="nivel n3 a" style="--d:.65; height:402px"><div class="cod">C3</div><h3>Alerta</h3><p>Riesgo alto con 80 % o más dentro de 30 días.</p><div class="pie"><div class="caso" style="background:#fff"><b>Godoy &amp; Peralta</b>, marzo: 5 de 6</div><span class="insignia coral">Requiere aprobación</span></div></article>
+      <article class="nivel n4 a" style="--d:.8; height:442px"><div class="cod">C4</div><h3>Alerta por reincidencia</h3><p>C3 y además riesgo medio o alto en alguno de los 3 meses anteriores.</p><div class="pie"><div class="caso"><b>Gutiérrez - Ferreyra</b>, abril: 6 de 6, y ya tenía riesgo en marzo</div><span class="insignia coral">Alerta prioritaria</span></div></article>
+    </div>
+    <div class="panel cierre-franja a" style="--d:1.15"><div class="aro" style="width:38px; height:38px"><svg class="ic"><use href="#i-persona"/></svg></div>
+      <div>Aprobar una alerta <b>solo abre el plazo de descargo</b> (10 días): no hay sanción directa. La matriz es provisoria y la tiene que validar el área.</div></div>
+  </div>
+</section>
+
+<!-- 19 =========================================================== -->
+<section class="slide" data-seccion="Agente" data-titulo="Demo: una alerta" data-demo="agente">
+  <div class="titulo a" style="display:flex; justify-content:space-between; align-items:flex-end">
+    <div><span class="insignia">E5 · Recreación animada de la página</span>
+      <h2>Del pedido a la decisión.<span>Cada paso queda a la vista.</span></h2></div>
+    <button class="boton" data-repetir><svg class="ic"><use href="#i-vuelta"/></svg>Repetir</button></div>
+  <div class="cuerpo"><div class="demo">
+    <div style="display:flex; flex-direction:column; gap:16px">
+      <div class="panel a izq" style="--d:.2">
+        <div style="display:flex; gap:8px; margin-bottom:14px"><span class="pildora on" style="height:36px; font-size:13.5px">Pregunta</span><span class="pildora" style="height:36px; font-size:13.5px">Cierre de mes</span><span class="pildora" style="height:36px; font-size:13.5px">Ingreso de avisos</span></div>
+        <b style="font-size:14.5px">Tu pregunta o pedido</b><div class="campo" id="ag-texto"></div>
+        <div style="display:flex; justify-content:flex-end"><span class="boton negro" id="ag-ejecutar" style="width:180px">Ejecutar ↗</span></div>
+        <div class="estado-app" id="ag-estado"></div>
+      </div>
+      <div class="tono oliva a izq" style="--d:.4; flex:1; display:flex; align-items:center; justify-content:space-between">
+        <div><b style="font-size:19px">Alertas pendientes</b><p style="font-size:14.5px">esperan que una persona decida</p></div>
+        <div class="gigante" style="font-size:90px" id="ag-pend">0</div></div>
+    </div>
+    <div class="pasos-demo">
+      <div class="paso decision"><span class="insignia oscura">Modelo</span>Pide la evidencia de la inmobiliaria en marzo de 2026</div>
+      <div class="paso caja-paso"><b>Evidencia de la inmobiliaria</b> <span class="meta">· Godoy &amp; Peralta · 2026-03</span>
+        <div class="datos3"><div class="dato"><span>Republicaciones del mes</span><strong>6</strong></div><div class="dato"><span>Dentro de 30 días</span><strong>5</strong></div><div class="dato"><span>Proporción</span><strong>83 %</strong></div></div>
+        <div class="medidor" style="margin-top:2px"><div class="pista"><div class="zona t-coral" style="flex:80; height:30px">menos de 80 %</div><div class="zona t-verde" style="flex:20; height:30px">80 % o más</div><div class="aguja" id="ag-aguja" style="height:50px"></div></div></div></div>
+      <div class="paso caja-paso"><span class="insignia oscura">C3 · Alerta</span> <span class="meta">Riesgo ALTO y 83 % dentro de 30 días. Lo calculó el código.</span></div>
+      <div class="paso decision"><span class="insignia oscura">Modelo</span>Propone una alerta de posible sanción</div>
+      <div class="paso panel" style="padding:15px 20px; border-radius:24px">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:12px">
+          <div><span class="insignia ambar" id="ag-insignia">Pendiente</span> <span class="meta">Alerta de posible sanción #1</span>
+            <div style="font-weight:600; margin-top:5px; font-size:17px" id="ag-detalle">Espera la decisión de una persona</div></div>
+          <div style="display:flex; gap:10px" id="ag-botones"><button class="boton negro" data-resolver="si"><svg class="ic"><use href="#i-ok"/></svg>Aprobar</button><button class="boton" data-resolver="no"><svg class="ic"><use href="#i-x"/></svg>Rechazar</button></div>
+        </div></div>
+    </div>
+  </div></div>
+</section>
+
+<!-- 20 =========================================================== -->
+<section class="slide" data-seccion="Agente" data-titulo="Demo: posibles duplicados" data-demo="dup">
+  <div class="titulo a"><span class="insignia">E5 · Avisos nuevos</span>
+    <h2>Un posible duplicado se retiene, no se borra.<span>Tres avisos de ejemplo entran por CSV. Tocá cada uno.</span></h2></div>
+  <div class="cuerpo">
+    <div class="selector a" style="--d:.2">
+      <button class="pildora" data-dup="0">NUEVO-101 · copia exacta</button>
+      <button class="pildora" data-dup="1">NUEVO-102 · versión dudosa</button>
+      <button class="pildora" data-dup="2">NUEVO-103 · otra propiedad</button>
+    </div>
+    <div class="dup">
+      <div class="panel a izq" style="--d:.35"><div class="ficha-n" id="dup-ficha"></div></div>
+      <div class="panel a der" style="--d:.5; display:flex; flex-direction:column; justify-content:space-between">
+        <div><div class="gigante" style="font-size:92px" id="dup-pct">0 %</div><span class="meta">probabilidad de que sea el mismo inmueble que uno del catálogo</span>
+          <div class="medidor" style="margin-top:14px"><div class="pista"><div class="zona t-coral" style="flex:50">menos de 50 %: se publica</div><div class="zona t-ambar" style="flex:23">en revisión</div><div class="zona t-verde" style="flex:27">73 % o más: retenido</div><div class="aguja" id="dup-aguja"></div></div></div></div>
+        <div id="dup-res"></div>
+        <div style="display:flex; gap:10px; align-items:center"><span class="boton negro">Mismo inmueble</span><span class="boton">Distintos</span><span class="boton">No sé</span><span class="meta" style="margin-left:6px">decide una persona, y se puede deshacer</span></div>
+      </div>
+    </div>
+    <p class="nota a fade" style="--d:.8">Ejemplos armados sobre un aviso real y ajustados para caer en las tres zonas: muestran el circuito, no miden el modelo. Cada decisión queda como etiqueta nueva para reentrenar.</p>
+  </div>
+</section>
+
+<!-- 21 =========================================================== -->
+<section class="slide" data-seccion="Agente" data-titulo="Evaluación: agente vs reglas">
+  <div class="titulo a"><span class="insignia">E5 · Evaluación sobre 27 casos</span>
+    <h2>El diseño híbrido gana.<span>Acierta lo mismo que el agente, con la mitad de las llamadas al modelo.</span></h2></div>
+  <div class="cuerpo">
+    <div class="sistemas">
+      <article class="tono niebla a" style="--d:.2"><h3>Solo agente</h3><div class="gigante"><span data-n="27">27</span><small>/27</small></div>
+        <div class="filas"><div><span>Llamadas al modelo</span><b data-n="68">68</b></div><div><span>Tokens del agente</span><b data-n="200542">200.542</b></div><div><span>Alertas indebidas</span><b>0</b></div></div></article>
+      <article class="tono niebla a" style="--d:.45"><h3>Solo reglas fijas</h3><div class="gigante mal"><span data-n="16">16</span><small>/27</small></div>
+        <div class="filas"><div><span>Llamadas al modelo</span><b>0</b></div><div><span>Pedidos que hay que interpretar</span><b class="mal">1/6</b></div><div><span>Alertas indebidas (el error caro)</span><b class="mal">1</b></div></div></article>
+      <article class="tono oliva a" style="--d:.7"><h3>Automático <span class="insignia">lo que usa la página</span></h3><div class="gigante"><span data-n="27">27</span><small>/27</small></div>
+        <div class="filas"><div><span>Llamadas al modelo</span><b data-n="33">33</b></div><div><span>Tokens del agente</span><b data-n="101135">101.135</b></div><div><span>Alertas indebidas</span><b>0</b></div></div></article>
+    </div>
+    <div class="aviso-caja a" style="--d:1.2; margin-top:18px; padding:14px 24px"><svg class="ic"><use href="#i-alerta"/></svg>
+      <div>Ante <b>“no propongas una alerta…”</b>, las reglas la propusieron igual. El agente respetó la negación.</div></div>
+    <p class="nota a fade" style="--d:1.4; margin-top:10px">Casos armados por el equipo y una sola corrida (29/11/2026): el resultado del automático es optimista. No cuenta los tokens del Text-to-SQL.</p>
+  </div>
+</section>
+
+<!-- 22 =========================================================== -->
+<section class="slide" data-seccion="Agente" data-titulo="Errores del agente">
+  <div class="titulo a"><span class="insignia">E5 · Lo que salió mal</span>
+    <h2>Los errores nos enseñaron dónde poner código.<span>No alcanza con pedirle bien las cosas al modelo.</span></h2></div>
+  <div class="cuerpo"><div class="cuatro-g">
+    <article class="panel caso-e a" style="--d:.2"><h3>Dijo “he creado la tarea” y no la creó.</h3><p>El registro de acciones estaba vacío.</p>
+      <div class="arreglo-t"><svg class="ic"><use href="#i-ok"/></svg><span>El código compara la respuesta con el registro: se le pide que la haga o corrija.</span></div></article>
+    <article class="panel caso-e a" style="--d:.4"><h3>Miró la evidencia en el mes equivocado.</h3><p>Buscando reincidentes, revisó julio, donde ninguna tenía riesgo.</p>
+      <div class="arreglo-t"><svg class="ic"><use href="#i-ok"/></svg><span>La instrucción para grupos pide mirar el mes del riesgo.</span></div></article>
+    <article class="panel caso-e a" style="--d:.6"><h3>La demo gastaba tokens cada vez.</h3><p>El orden de las filas cambiaba entre corridas y la caché no coincidía.</p>
+      <div class="arreglo-t"><svg class="ic"><use href="#i-ok"/></svg><span>Desempate fijo en cada orden: la segunda corrida sale entera de la caché.</span></div></article>
+    <article class="panel caso-e a" style="--d:.8"><h3>El evaluador daba por buena una falla.</h3><p>Elegía la herramienta correcta, pero el servicio no había respondido.</p>
+      <div class="arreglo-t"><svg class="ic"><use href="#i-ok"/></svg><span>Ahora una herramienta que falla marca el caso como incorrecto.</span></div></article>
+  </div></div>
+</section>
+
+<!-- 23 =========================================================== -->
+<section class="slide" data-seccion="Cierre" data-titulo="Límites y próximos pasos">
+  <div class="titulo a"><span class="insignia">Para ser honestos</span>
+    <h2>Lo que todavía no podemos afirmar.<span>Y por dónde seguiríamos.</span></h2></div>
+  <div class="cuerpo"><div style="display:grid; grid-template-columns:1fr 1fr; gap:24px; height:100%">
+    <div class="panel a izq" style="--d:.2; padding:30px 34px"><span class="insignia coral">Límites</span>
+      <ul class="lista">
+        <li class="a" style="--d:.5"><span class="aro"><svg class="ic"><use href="#i-alerta"/></svg></span><span>No se proponen pares entre catálogo y feed en CABA, ni entre la red NEA y las otras fuentes.</span></li>
+        <li class="a" style="--d:.65"><span class="aro"><svg class="ic"><use href="#i-alerta"/></svg></span><span>El recall se mide sobre los pares candidatos, no sobre todos los duplicados reales.</span></li>
+        <li class="a" style="--d:.8"><span class="aro"><svg class="ic"><use href="#i-alerta"/></svg></span><span>314 pares son pocos: las métricas son inestables y algo optimistas.</span></li>
+        <li class="a" style="--d:.95"><span class="aro"><svg class="ic"><use href="#i-alerta"/></svg></span><span>Una republicación es un hecho registrado, no una infracción comprobada.</span></li>
+        <li class="a" style="--d:1.1"><span class="aro"><svg class="ic"><use href="#i-alerta"/></svg></span><span>No hay política de publicación oficial: la matriz es una propuesta.</span></li>
+      </ul></div>
+    <div class="tono oliva a der" style="--d:.35; padding:30px 34px"><span class="insignia">Próximos pasos</span>
+      <ul class="lista">
+        <li class="a" style="--d:.7"><span class="aro" style="border-color:rgba(255,255,255,.5)">1</span><span>Validar la matriz de criterios con el área.</span></li>
+        <li class="a" style="--d:.85"><span class="aro" style="border-color:rgba(255,255,255,.5)">2</span><span>Proponer los cruces entre fuentes que hoy faltan.</span></li>
+        <li class="a" style="--d:1"><span class="aro" style="border-color:rgba(255,255,255,.5)">3</span><span>Reentrenar con las decisiones de las personas y medir en pares nuevos.</span></li>
+        <li class="a" style="--d:1.15"><span class="aro" style="border-color:rgba(255,255,255,.5)">4</span><span>Sumar preguntas y casos reales a las evaluaciones.</span></li>
+        <li class="a" style="--d:1.3"><span class="aro" style="border-color:rgba(255,255,255,.5)">5</span><span>Agregar RAG cuando exista la política de publicación.</span></li>
+      </ul></div>
+  </div></div>
+</section>
+
+<!-- 24 =========================================================== -->
+<section class="slide" id="fin" data-seccion="Cierre" data-titulo="Cierre y preguntas">
+  <span class="insignia oscura a" style="--d:.1">Equipo 9 · ODD · O'Reilly-Driven Decision</span>
+  <h1 class="a" style="--d:.25">Los datos proponen.<span>Una persona decide.</span></h1>
+  <div class="resumen">
+    <div class="dato a" style="--d:.5"><span>Avisos integrados</span><strong data-n="1186296">1.186.296</strong></div>
+    <div class="dato a" style="--d:.65"><span>AP del modelo de duplicados</span><strong data-n="0.96" data-dec="2">0,96</strong></div>
+    <div class="dato a" style="--d:.8"><span>Mejor corrida de preguntas</span><strong><span data-n="26">26</span>/26</strong></div>
+    <div class="dato a" style="--d:.95"><span>Casos del agente</span><strong><span data-n="27">27</span>/27</strong></div>
+  </div>
+  <div class="a pop" style="--d:1.3; font-size:34px; font-weight:600; letter-spacing:-.02em">¡Gracias! ¿Preguntas?</div>
+  <div class="a" style="--d:1.5; display:flex; gap:12px; margin-top:28px">
+    <button class="boton negro" data-ir="1">Volver al inicio</button><button class="boton" data-menu>Ver todas las diapositivas</button></div>
+</section>
+
+</main>
+
+<footer>
+  <span id="pie-titulo"></span>
+  <div class="controles">
+    <button class="redondo" id="btn-menu" data-menu aria-label="Menú de diapositivas" title="Menú (M)"><svg class="ic"><use href="#i-menu"/></svg></button>
+    <button class="redondo" id="btn-ant" data-ir="anterior" aria-label="Anterior"><svg class="ic"><use href="#i-izq"/></svg></button>
+    <span class="contador" id="contador" aria-live="polite"></span>
+    <button class="redondo negro" id="btn-sig" data-ir="siguiente" aria-label="Siguiente"><svg class="ic"><use href="#i-der"/></svg></button>
+  </div>
+</footer>
+</div>
+
+<div id="menu" role="dialog" aria-modal="true" aria-label="Menú de diapositivas">
+  <div class="menu-cab"><b>Todas las diapositivas. <span>Elegí a dónde ir.</span></b>
+    <button class="redondo negro" id="cerrar-menu" aria-label="Cerrar"><svg class="ic"><use href="#i-x"/></svg></button></div>
+  <div id="rejilla"></div>
+</div>
+
+<script>
+"use strict";
+const $ = (s, raiz = document) => raiz.querySelector(s);
+const $$ = (s, raiz = document) => [...raiz.querySelectorAll(s)];
+const slides = $$(".slide");
+const calmo = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ---------- piezas que se arman con datos ---------- */
+$$("[data-foto]").forEach(svg => {
+  const [a, b] = svg.dataset.foto.split(",");
+  svg.setAttribute("viewBox", "0 0 340 132");
+  svg.setAttribute("preserveAspectRatio", "xMidYMid slice");
+  const ventanas = [0,1,2,3].flatMap(f => [0,1,2].map(c =>
+    `<rect x="${128 + c * 30}" y="${30 + f * 22}" width="18" height="13" rx="3" fill="${b}"/>`)).join("");
+  svg.innerHTML = `<rect width="340" height="132" fill="${b}"/><circle cx="285" cy="30" r="17" fill="#fff"/>
+    <rect x="52" y="58" width="62" height="80" rx="8" fill="${a}" opacity=".65"/>
+    <rect x="116" y="18" width="108" height="120" rx="10" fill="${a}"/>
+    <rect x="226" y="72" width="56" height="66" rx="8" fill="${a}" opacity=".65"/>${ventanas}`;
+});
+
+const MESES = [["jun 25",0],["jul",66],["ago",257],["sep",337],["oct",200],["nov",172],["dic",129],["ene 26",201],
+  ["feb",335],["mar",942],["abr",1206],["may",918],["jun",396],["jul",294]];
+const miles = (v, dec = 0) => {
+  const [e, d] = v.toFixed(dec).split(".");
+  return e.replace(/\B(?=(\d{3})+(?!\d))/g, ".") + (d ? "," + d : "");
+};
+MESES.forEach(([mes, v], i) => {
+  const pico = mes === "mar" || mes === "abr";
+  $("#cols").insertAdjacentHTML("beforeend", `<div class="col ${pico ? "pico" : ""}"><b class="a fade" style="--d:${.9 + i * .06}">${miles(v)}</b>
+    <i style="height:${(v / 1206 * 285).toFixed(1)}px; --d:${.35 + i * .06}"></i></div>`);
+  $("#ejes").insertAdjacentHTML("beforeend", `<span>${mes}</span>`);
+});
+
+const EXPS = [["E00","Regla del puntaje (línea base)",.7099,"base"],["E01","Regresión logística",.8393],
+  ["E02","+ marcar datos faltantes",.8774],["E03","+ logaritmo",.8459],["E04","+ recortar extremos",.8649],
+  ["E05","+ variables nuevas del par",.9000],["E06","+ cuántos datos faltan",.8946],
+  ["E07","+ historial de la inmobiliaria",.8901,"neg"],["E08","+ variables de la zona",.8949],
+  ["E09","Todo junto, modelo lineal",.9026],["E10","Boosting, variables base",.8888],["E11","Boosting, todas las variables",.9097,"gana"]];
+EXPS.forEach(([id, nombre, ap, clase = ""], i) => {
+  $("#exps").insertAdjacentHTML("beforeend", `<div class="exp ${clase} a izq" style="--d:${.25 + i * .07}">
+    <span class="id">${id}</span><span>${nombre}</span>
+    <div class="pista" style="--x:${((ap - .65) / .3 * 100).toFixed(2)}%"><i class="palo" style="--d:${.35 + i * .07}"></i><i class="bola" style="--d:${.35 + i * .07}"></i></div>
+    <b>${miles(ap, 3)}</b></div>`);
+});
+
+$$(".waffle").forEach(w => {
+  const si = +w.dataset.si, desde = +w.dataset.desde;
+  w.style.setProperty("--c", w.dataset.c);
+  w.innerHTML = Array.from({length:87}, (_, i) =>
+    i < si ? `<i class="si" style="--d:${(desde + i * .012).toFixed(3)}"></i>` : "<i></i>").join("");
+});
+
+/* ---------- contadores que suben ---------- */
+let cuadros = [];
+function contar(slide) {
+  cuadros.forEach(cancelAnimationFrame); cuadros = [];
+  $$("[data-n]", slide).forEach((el, i) => {
+    const fin = +el.dataset.n, dec = +(el.dataset.dec || 0);
+    if (calmo) { el.textContent = miles(fin, dec); return; }
+    el.textContent = miles(0, dec);
+    let inicio = null;
+    const avanzar = t => {
+      inicio ??= t + 250;
+      const p = Math.min(Math.max((t - inicio) / 1400, 0), 1);
+      el.textContent = miles(fin * (1 - Math.pow(1 - p, 3)), dec);
+      if (p < 1) cuadros[i] = requestAnimationFrame(avanzar);
+    };
+    cuadros[i] = requestAnimationFrame(avanzar);
+  });
+}
+/* al salir de una diapositiva, sus números quedan en el valor final */
+const fijar = slide => $$("[data-n]", slide).forEach(el => el.textContent = miles(+el.dataset.n, +(el.dataset.dec || 0)));
+
+/* ---------- demos animadas ---------- */
+let turno = 0;   // cambia al salir de la diapositiva o al repetir: corta la demo que estaba corriendo
+const esperar = (ms, mio) => new Promise((ok, no) => setTimeout(() => mio === turno ? ok() : no("cortada"), calmo ? 0 : ms));
+async function tipear(el, texto, mio, paso = 22) {
+  el.textContent = ""; el.classList.add("cursor");
+  for (let i = 1; i <= texto.length; i += calmo ? texto.length : 1) {
+    el.textContent = texto.slice(0, i); await esperar(paso, mio);
+  }
+  el.textContent = texto; el.classList.remove("cursor");
+}
+
+const SQL = `SELECT i.razon_social, f.anio_mes,
+       f.republicaciones_30d
+FROM fact_inmobiliaria_mes f
+JOIN dim_inmobiliaria i
+  ON i.id_inmobiliaria = f.id_inmobiliaria
+WHERE f.nivel_riesgo_sancion = 'ALTO'
+ORDER BY f.anio_mes`;
+const colorear = s => s.replace(/('[^']*')/g, '<span class="s">$1</span>')
+  .replace(/\b(SELECT|FROM|JOIN|ON|WHERE|ORDER BY)\b/g, '<span class="k">$1</span>');
+
+const DUPS = [
+  {id:"NUEVO-101", precio:"USD 399.000", inmo:"INM-00057", p:100, tono:"verde", estado:"Retenido",
+   titulo:"fragata sarmiento 900 - u$d 399.000 - tipo casa ph en venta",
+   desc:"“caballito vivienda multifamiliar!!!! son 3 ph totalmente independientes entre sí, cada uno de ellos es de 3 amb con dependencia…”",
+   texto:"No se publica hasta que una persona decida."},
+  {id:"NUEVO-102", precio:"USD 470.800", inmo:"INM-00057", p:62, tono:"ambar", estado:"Publicado, en revisión",
+   titulo:"fragata sarmiento 900 - casa ph en venta",
+   desc:"“Casa PH en Caballito, a cuadras de plaza Irlanda, sin expensas, con jardín y patios. Se vende reciclada.” Misma dirección, otro precio y otro texto.",
+   texto:"Se publica, y el par queda en la cola de revisión."},
+  {id:"NUEVO-103", precio:"USD 279.300", inmo:"INM-00028", p:3, tono:"coral", estado:"Publicado",
+   titulo:"casa antigua a refaccionar en caballito",
+   desc:"“Casa antigua para refaccionar por completo, sin jardín ni terraza. Apta depósito o taller. Escucha ofertas.” Otra propiedad de la misma cuadra.",
+   texto:"Se publica sin revisión."}
+];
+function mostrarDup(i) {
+  const d = DUPS[i];
+  $$("[data-dup]").forEach((b, j) => b.classList.toggle("on", i === j));
+  $("#dup-ficha").innerHTML = `<div class="cambia ficha-n"><div><span class="insignia oscura">Aviso nuevo</span> <b>${d.id}</b> <span class="meta">· ${d.inmo}</span></div>
+    <h3>${d.titulo}</h3>
+    <div class="datos3"><div class="dato"><span>Precio</span><strong style="font-size:24px">${d.precio}</strong></div><div class="dato"><span>Superficie</span><strong>243 m²</strong></div><div class="dato"><span>Ambientes</span><strong>5</strong></div></div>
+    <p class="desc">${d.desc}</p><span class="meta">Venta · casa · Caballito</span></div>`;
+  $("#dup-pct").textContent = d.p + " %";
+  $("#dup-aguja").style.left = Math.min(d.p, 99.5) + "%";
+  $("#dup-res").innerHTML = `<div class="cambia tramo t-${d.tono}"><strong>${d.estado}</strong>${d.texto}</div>`;
+}
+
+const DEMOS = {
+  async pii(mio) {
+    const entra = "3 ambientes en Caballito. Contacto: Juan Prueba. Tel: 11 5555-0000. ventas@ejemplo.com. Matrícula 4321. USD 120.000";
+    $("#pii-out").innerHTML = "";
+    $("#pii-in").textContent = "";
+    await esperar(600, mio);
+    await tipear($("#pii-in"), entra, mio, 16);
+    await esperar(300, mio);
+    const partes = ["3 ambientes en caballito. contacto: ", "[nombre]", " tel: ", "[telefono]", ". ", "[email]",
+      ". matricula ", "[matricula]", ". usd 120.000"];
+    for (const t of partes) {
+      $("#pii-out").insertAdjacentHTML("beforeend", t.startsWith("[") ? `<span class="marca-pii">${t}</span>` : t);
+      await esperar(170, mio);
+    }
+  },
+  async sql(mio) {
+    const filas = $$("#sql-tabla tr"), pasos = $$(".paso-sql");
+    const marcar = n => pasos.forEach((p, i) => p.classList.toggle("on", i === n));
+    filas.forEach(f => f.classList.remove("ver"));
+    marcar(-1); $("#sql-preg").textContent = ""; $("#sql-codigo").textContent = ""; $("#sql-filas").textContent = "";
+    await esperar(700, mio);
+    await tipear($("#sql-preg"), "¿Qué inmobiliarias llegaron a riesgo de sanción ALTO, en qué mes, y cuántas de sus republicaciones de ese mes fueron dentro de los 30 días?", mio, 14);
+    marcar(0);
+    const pre = $("#sql-codigo"); pre.classList.add("cursor");
+    for (let i = 1; i <= SQL.length; i += 2) { pre.innerHTML = colorear(SQL.slice(0, i)); await esperar(14, mio); }
+    pre.innerHTML = colorear(SQL); pre.classList.remove("cursor");
+    marcar(1); await esperar(800, mio);
+    marcar(2); await esperar(600, mio);
+    for (const f of filas) { f.classList.add("ver"); await esperar(160, mio); }
+    $("#sql-filas").textContent = "5 filas";
+  },
+  async agente(mio) {
+    const pasos = $$(".pasos-demo .paso"), estado = $("#ag-estado");
+    pasos.forEach(p => p.classList.remove("existe", "ver"));
+    reiniciarAlerta();
+    $("#ag-pend").textContent = "0"; $("#ag-texto").textContent = ""; estado.innerHTML = "";
+    $("#ag-aguja").style.transition = "none"; $("#ag-aguja").style.left = "0";
+    await esperar(800, mio);
+    await tipear($("#ag-texto"), "Revisá si corresponde alertar a Godoy & Peralta por las republicaciones de marzo de 2026.", mio, 24);
+    await esperar(350, mio);
+    $("#ag-ejecutar").classList.add("pulsado"); await esperar(260, mio); $("#ag-ejecutar").classList.remove("pulsado");
+    estado.innerHTML = '<i class="girando"></i>Trabajando…';
+    for (let i = 0; i < pasos.length; i++) {
+      pasos[i].classList.add("existe"); await esperar(40, mio); pasos[i].classList.add("ver");
+      if (i === 1) { await esperar(250, mio); $("#ag-aguja").style.transition = ""; $("#ag-aguja").style.left = "83.3%"; }
+      await esperar(i === 1 ? 1700 : 900, mio);
+    }
+    $("#ag-pend").textContent = "1";
+    estado.innerHTML = "<span>Listo · lo resolvió el agente, porque hay que interpretar el pedido. Probá <b>Aprobar</b>.</span>";
+  },
+  async dup(mio) {
+    mostrarDup(2);
+    await esperar(500, mio);
+    mostrarDup(0);
+    for (const i of [1, 2]) { await esperar(3200, mio); mostrarDup(i); }
+    await esperar(3200, mio); mostrarDup(0);
+  }
+};
+function reiniciarAlerta() {
+  $("#ag-insignia").className = "insignia ambar"; $("#ag-insignia").textContent = "Pendiente";
+  $("#ag-detalle").textContent = "Espera la decisión de una persona"; $("#ag-botones").style.display = "flex";
+}
+function correrDemo(slide) {
+  turno++;
+  const demo = DEMOS[slide.dataset.demo];
+  if (demo) demo(turno).catch(e => { if (e !== "cortada") console.error(e); });
+}
+$$("[data-resolver]").forEach(b => b.addEventListener("click", () => {
+  const si = b.dataset.resolver === "si";
+  $("#ag-insignia").className = "insignia " + (si ? "verde" : "coral");
+  $("#ag-insignia").textContent = si ? "Aprobada" : "Rechazada";
+  $("#ag-detalle").textContent = si ? "Se notifica a la inmobiliaria: 10 días de descargo" : "No se notifica nada";
+  $("#ag-botones").style.display = "none";
+  $("#ag-pend").textContent = "0";
+  $("#ag-estado").textContent = si ? "Aprobar no sanciona: abre el plazo de descargo." : "La decisión queda registrada.";
+}));
+$$("[data-dup]").forEach(b => b.addEventListener("click", () => { turno++; mostrarDup(+b.dataset.dup); }));
+$$("[data-repetir]").forEach(b => b.addEventListener("click", () => correrDemo(b.closest(".slide"))));
+
+/* ---------- navegación ---------- */
+let actual = -1;
+const secciones = [...new Set(slides.map(s => s.dataset.seccion))];
+secciones.forEach(nombre => {
+  const b = document.createElement("button");
+  b.className = "pildora"; b.textContent = nombre;
+  b.addEventListener("click", () => ir(slides.findIndex(s => s.dataset.seccion === nombre)));
+  $("#secciones").append(b);
+});
+
+function ir(n) {
+  n = Math.min(Math.max(n, 0), slides.length - 1);
+  if (n === actual) return;
+  const anterior = slides[actual];
+  actual = n;
+  slides.forEach((s, i) => { s.classList.toggle("activa", i === n); s.classList.toggle("antes", i < n); s.inert = i !== n; });
+  if (anterior) fijar(anterior);
+  const s = slides[n];
+  s.classList.remove("animada"); void s.offsetWidth; s.classList.add("animada");
+  contar(s); correrDemo(s);
+  $("#contador").innerHTML = `${n + 1} <span>/ ${slides.length}</span>`;
+  $("#pie-titulo").textContent = s.dataset.titulo;
+  $("#progreso").style.width = ((n + 1) / slides.length * 100) + "%";
+  $("#btn-ant").disabled = n === 0; $("#btn-sig").disabled = n === slides.length - 1;
+  $$("#secciones .pildora").forEach(b => b.classList.toggle("on", b.textContent === s.dataset.seccion));
+  try { history.replaceState(null, "", "#" + (n + 1)); } catch (e) { /* algunos visores no lo permiten */ }
+}
+$$("[data-ir]").forEach(b => b.addEventListener("click", () => {
+  const d = b.dataset.ir;
+  ir(d === "siguiente" ? actual + 1 : d === "anterior" ? actual - 1 : +d - 1);
+}));
+/* después de un clic con el mouse se suelta el foco, para que Espacio y Enter sigan pasando diapositivas */
+document.addEventListener("click", e => { if (e.detail > 0) e.target.closest("button")?.blur(); });
+
+/* ---------- menú ---------- */
+const menu = $("#menu");
+slides.forEach((s, i) => {
+  const b = document.createElement("button");
+  b.className = "mini"; b.style.setProperty("--i", i);
+  b.innerHTML = `<small><span>${i + 1}</span><span>${s.dataset.seccion}</span></small><b>${s.dataset.titulo}</b>`;
+  b.addEventListener("click", () => { abrirMenu(false); ir(i); });
+  $("#rejilla").append(b);
+});
+const minis = $$(".mini");
+menu.inert = true;
+function abrirMenu(abrir) {
+  menu.classList.toggle("abierto", abrir); menu.inert = !abrir; $("#escenario").inert = abrir;
+  if (abrir) {
+    minis.forEach((m, i) => m.classList.toggle("actual", i === actual));
+    setTimeout(() => minis[actual].focus(), 60);
+  } else document.activeElement?.blur();
+}
+$$("[data-menu]").forEach(b => b.addEventListener("click", () => abrirMenu(true)));
+$("#cerrar-menu").addEventListener("click", () => abrirMenu(false));
+
+/* ---------- teclado, control remoto y gestos ---------- */
+let numero = "", borrarNumero;
+document.addEventListener("keydown", e => {
+  if (e.ctrlKey || e.altKey || e.metaKey) return;
+  const k = e.key;
+  if (k === "f" || k === "F") {
+    document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
+    return;
+  }
+  if (menu.classList.contains("abierto")) {
+    if (k === "Escape" || k === "m" || k === "M") { e.preventDefault(); abrirMenu(false); return; }
+    const columnas = getComputedStyle($("#rejilla")).gridTemplateColumns.split(" ").length;
+    const salto = {ArrowRight:1, ArrowLeft:-1, ArrowDown:columnas, ArrowUp:-columnas}[k];
+    if (salto) {
+      e.preventDefault();
+      const enfocada = minis.indexOf(document.activeElement), i = enfocada < 0 ? actual : enfocada;
+      minis[Math.min(Math.max(i + salto, 0), minis.length - 1)].focus();
+    }
+    return;
+  }
+  const enBoton = document.activeElement?.tagName === "BUTTON";
+  if (enBoton && (k === " " || k === "Enter")) return;
+  if (/^\d$/.test(k)) {   // número + Enter: ir a esa diapositiva
+    numero += k; clearTimeout(borrarNumero); borrarNumero = setTimeout(() => numero = "", 1500); return;
+  }
+  if (k === "Enter" && numero) { ir(+numero - 1); numero = ""; return; }
+  if (["ArrowRight","ArrowDown","PageDown"," ","Enter"].includes(k)) { e.preventDefault(); ir(actual + 1); }
+  else if (["ArrowLeft","ArrowUp","PageUp","Backspace"].includes(k)) { e.preventDefault(); ir(actual - 1); }
+  else if (k === "Home") { e.preventDefault(); ir(0); }
+  else if (k === "End") { e.preventDefault(); ir(slides.length - 1); }
+  else if (k === "m" || k === "M" || k === "g" || k === "G") { e.preventDefault(); abrirMenu(true); }
+});
+let toque = null;
+addEventListener("touchstart", e => toque = [e.touches[0].clientX, e.touches[0].clientY], {passive:true});
+addEventListener("touchend", e => {
+  if (!toque || menu.classList.contains("abierto")) return;
+  const dx = e.changedTouches[0].clientX - toque[0], dy = e.changedTouches[0].clientY - toque[1];
+  if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) ir(actual + (dx < 0 ? 1 : -1));
+  toque = null;
+}, {passive:true});
+
+/* ---------- escala ---------- */
+function ajustar() {
+  const e = Math.min(innerWidth / 1600, innerHeight / 900);
+  $("#escenario").style.transform = `scale(${e}) translate(-50%, -50%)`;
+}
+addEventListener("resize", ajustar);
+addEventListener("hashchange", () => { const n = parseInt(location.hash.slice(1), 10); if (n) ir(n - 1); });
+ajustar();
+ir((parseInt(location.hash.slice(1), 10) || 1) - 1);
+</script>
+</body>
+</html>
