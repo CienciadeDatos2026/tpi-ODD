@@ -122,7 +122,7 @@ flowchart TD
     ASOF LEFT JOIN bronze_tipo_cambio tc
         ON a.fecha_alta >= tc.fecha
     ```
-  - **Trazabilidad:** Se actualizó la [ficha técnica](ficha.md) documentando la incorporación de la serie histórica de tipo de cambio para la comparación homogénea entre ARS y USD.
+  - **Trazabilidad:** Se actualizó la [ficha técnica](../ficha.md) documentando la incorporación de la serie histórica de tipo de cambio para la comparación homogénea entre ARS y USD.
 
 ---
 

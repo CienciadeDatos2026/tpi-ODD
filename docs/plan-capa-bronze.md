@@ -136,7 +136,7 @@ Para evitar sobrepasar las responsabilidades de la capa Bronze (las cuales será
 ### 2.5. `crm_properati.sqlite` (Inmobiliarias, Publicaciones y Captaciones)
 - **Naturaleza:** Base de datos relacional interna SQLite con inmobiliarias clientes, planes contratados, publicaciones y captaciones.
 - **Herramienta de Ingesta:** DuckDB (extensión SQLite) o conector `sqlite3` de Python en modo estricto de solo lectura (`mode=ro`).
-- **Ajuste Clave:** Conforme a la [ficha técnica](ficha.md), además de `inmobiliarias` y `publicaciones`, se incorpora la tabla **`captaciones`** (y cualquier otra tabla disponible como `asesores`) para evitar reabrir la capa Bronze en etapas posteriores:
+- **Ajuste Clave:** Conforme a la [ficha técnica](../ficha.md), además de `inmobiliarias` y `publicaciones`, se incorpora la tabla **`captaciones`** (y cualquier otra tabla disponible como `asesores`) para evitar reabrir la capa Bronze en etapas posteriores:
   - `data/1-bronze/bronze_crm_inmobiliarias.parquet`
   - `data/1-bronze/bronze_crm_publicaciones.parquet`
   - `data/1-bronze/bronze_crm_captaciones.parquet`

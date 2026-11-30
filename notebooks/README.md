@@ -14,7 +14,9 @@ notebooks/
 ├── E3-nlp/
 │   └── 05_texto.ipynb
 ├── E4-text-to-sql-rag/
+│   └── demo_text_to_sql.ipynb
 └── E5-agentes/
+    └── abrir_agente.ipynb
 ```
 
 ## E1: orden de lectura y ejecución
@@ -32,6 +34,13 @@ Antes de ejecutar desde una copia nueva, generar los datos locales:
 .\.venv\Scripts\python.exe scripts/execute_notebooks.py
 ```
 
-Los notebooks guardan sus resultados de ejecución y reutilizan los Parquet disponibles. Bronze permite regenerarlos explícitamente con `REGENERAR_BRONZE = True`; con nuevos originales, volver a ejecutar las capas y el perfil. Los notebooks E4–E5 se incorporarán cuando se implemente cada etapa.
+Los notebooks guardan sus resultados de ejecución y reutilizan los Parquet disponibles. Bronze permite regenerarlos explícitamente con `REGENERAR_BRONZE = True`; con nuevos originales, volver a ejecutar las capas y el perfil.
+
+## E2 a E5
+
+- [E2 · Variables y modelos](E2-features-modelos/04_features_modelos.ipynb): etiquetas, línea base, experimentos y análisis de errores.
+- [E3 · NLP](E3-nlp/05_texto.ipynb): ocultado de datos personales, variables de texto y experimentos.
+- [E4 · Demo del Text-to-SQL](E4-text-to-sql-rag/demo_text_to_sql.ipynb): las preguntas de la gerencia, seguridad y evaluación. Necesita el `.env` con las claves.
+- [E5 · Abrir el agente](E5-agentes/abrir_agente.ipynb): abre la página del agente en el navegador.
 
 El [análisis E1](../docs/E1-ingenieria-datos/analisis-fuentes.md) contiene las métricas completas. Los datasets, los temporales y los reportes JSON quedan fuera de Git; el código, la documentación y los notebooks se versionan.

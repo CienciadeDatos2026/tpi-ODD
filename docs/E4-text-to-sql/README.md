@@ -1,5 +1,7 @@
 # E4 · Text-to-SQL
 
+**Video explicación:** _(agregar el link)_
+
 Responde preguntas en español con una consulta SQL sobre el [modelo estrella](../E1-ingenieria-datos/modelo-estrella.md) (`data/3-gold/gold_estrella.duckdb`).
 
 ## Cómo funciona
