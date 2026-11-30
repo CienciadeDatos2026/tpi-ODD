@@ -1,0 +1,26 @@
+# Tema de la app del agente (E5). Streamlit lo lee al correr desde la raíz del repo.
+# Lo que el tema no cubre (tarjetas, medidores, pestañas) está en src/e5/estilo.py.
+[theme]
+base = "light"
+primaryColor = "#151515"
+backgroundColor = "#F3F3F1"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#151515"
+borderColor = "#E4E4DF"
+showWidgetBorder = true
+baseRadius = "1rem"
+buttonRadius = "full"
+font = "Manrope:https://fonts.googleapis.com/css2?family=Manrope:wght@300..800&display=swap"
+headingFontWeights = 600
+linkColor = "#151515"
+dataframeHeaderBackgroundColor = "#F7F7F5"
+codeBackgroundColor = "#F7F7F5"
+
+[client]
+toolbarMode = "minimal"
+
+[server]
+headless = false
+
+[browser]
+gatherUsageStats = false

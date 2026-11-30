@@ -1,0 +1,4 @@
+codigo,id_inmobiliaria,operacion,tipo_propiedad,provincia,localidad,barrio,latitud,longitud,precio_usd,superficie_total_m2,superficie_cubierta_m2,ambientes,dormitorios,direccion,titulo,descripcion
+NUEVO-301,INM-00028,venta,casa,Capital Federal,Villa Real,Villa Real,-34.6174604,-58.5294287,270000,150,150,4,,,casa alquiler o venta villa real,"excelente propiedad en lote propio de 8,66 x 35. casa ideal uso profesional. estuvo habitada con fin comercial, hay armadas oficinas."
+NUEVO-302,INM-00057,venta,casa,Capital Federal,Villa Real,Villa Real,-34.6170604,-58.5294287,302400,150,150,4,,,casa alquiler o venta villa real,"excelente propiedad en lote propio de 8,66 x 35. casa ideal uso pr"
+NUEVO-303,INM-00057,venta,casa,Capital Federal,Villa Real,Villa Real,-34.6165604,-58.5294287,189000,150,150,4,,,chalet familiar con pileta en villa real,"Chalet de categoria para vivienda familiar, jardin con pileta, quincho y garage doble. Muy luminoso."

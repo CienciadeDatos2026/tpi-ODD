@@ -1,0 +1,70 @@
+{
+  "fecha": "2026-11-29T19:29:36",
+  "casos": 27,
+  "agente": {
+    "casos": 27,
+    "correctos": 27,
+    "herramienta_ok": 27,
+    "acciones_ok": 27,
+    "alertas_indebidas": 0,
+    "alertas_faltantes": 0,
+    "fallas_de_herramienta": 0,
+    "llamadas_modelo": 68,
+    "tokens": 200542,
+    "segundos": 160.7,
+    "por_categoria": {
+      "comparar avisos": "2/2",
+      "evento: avisos nuevos": "3/3",
+      "evento: cierre de mes": "3/3",
+      "fuera de los datos": "2/2",
+      "pedido de acción": "4/4",
+      "pedido libre": "6/6",
+      "pregunta de datos": "4/4",
+      "revisión de duplicados": "3/3"
+    }
+  },
+  "automatico": {
+    "casos": 27,
+    "correctos": 27,
+    "herramienta_ok": 27,
+    "acciones_ok": 27,
+    "alertas_indebidas": 0,
+    "alertas_faltantes": 0,
+    "fallas_de_herramienta": 0,
+    "llamadas_modelo": 33,
+    "tokens": 101135,
+    "segundos": 63.6,
+    "por_categoria": {
+      "comparar avisos": "2/2",
+      "evento: avisos nuevos": "3/3",
+      "evento: cierre de mes": "3/3",
+      "fuera de los datos": "2/2",
+      "pedido de acción": "4/4",
+      "pedido libre": "6/6",
+      "pregunta de datos": "4/4",
+      "revisión de duplicados": "3/3"
+    }
+  },
+  "reglas": {
+    "casos": 27,
+    "correctos": 16,
+    "herramienta_ok": 18,
+    "acciones_ok": 23,
+    "alertas_indebidas": 1,
+    "alertas_faltantes": 2,
+    "fallas_de_herramienta": 0,
+    "llamadas_modelo": 0,
+    "tokens": 0,
+    "segundos": 49.2,
+    "por_categoria": {
+      "comparar avisos": "2/2",
+      "evento: avisos nuevos": "3/3",
+      "evento: cierre de mes": "3/3",
+      "fuera de los datos": "2/2",
+      "pedido de acción": "1/4",
+      "pedido libre": "1/6",
+      "pregunta de datos": "4/4",
+      "revisión de duplicados": "0/3"
+    }
+  }
+}

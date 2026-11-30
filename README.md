@@ -24,7 +24,7 @@ Identificar posibles avisos de la misma propiedad, secuencias de republicación 
 | E2 · Features y modelos | En revisión: 400 pares etiquetados, línea base, bitácora, dos familias de modelos, análisis de errores y conclusiones; modelo final E11 (AP 0,90 contra 0,71) | [Guía E2](docs/E2-features-modelos/README.md) · [Etiquetado](etiquetas/README.md) · `notebooks/E2-features-modelos/` |
 | E3 · NLP | En revisión: ocultado de datos personales, TF-IDF, pistas con reglas y embeddings; con texto, AP 0,96 contra 0,90 sin texto (misma familia) y 0,91 de E2; encuentra más duplicados, con algo más de falsos positivos si el umbral se elige aparte. Los embeddings se probaron y no mejoran el modelo propuesto. Falta el video | [Guía E3](docs/E3-nlp/README.md) · `notebooks/E3-nlp/` |
 | E4 · Text-to-SQL y RAG | Se eligió solo Text-to-SQL. Asistente sobre el modelo estrella con Gemini y respaldo Groq; 26 preguntas de prueba, entre 96 % y 100 % correctas | [Guía E4](docs/E4-text-to-sql/README.md) · [Informe](docs/E4-text-to-sql/asistente.md) · [Notebook de demo](notebooks/E4-text-to-sql-rag/demo_text_to_sql.ipynb) |
-| E5 · Agentes | Pendiente | `notebooks/E5-agentes/` |
+| E5 · Agentes | Agente que, ante un pedido o un evento (cierre de mes, avisos nuevos), usa el Text-to-SQL de E4 o el modelo de E3 y propone tareas o alertas según una matriz de criterios (C0 a C4); las alertas esperan aprobación humana y abren el plazo de descargo. Al ingresar avisos nuevos retiene los posibles duplicados, que decide una persona. Página web con Streamlit que elige sola entre reglas fijas y agente. En 27 casos: automático 27/27 con la mitad de llamadas al modelo, reglas solas 16/27 | [Guía E5](docs/E5-agentes/README.md) · `streamlit run src/e5/app.py` |
 
 ## Datos y arquitectura
 
