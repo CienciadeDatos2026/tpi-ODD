@@ -29,6 +29,7 @@ Archivos (carpeta `ODD_E5_DUPLICADOS`, por defecto `artifacts/e5/`):
 from __future__ import annotations
 
 import datetime as dt
+import json
 import os
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
@@ -45,8 +46,12 @@ DECISIONES = {"mismo": "Mismo inmueble", "distintos": "Distintos", "no_se": "No 
 COL_INGRESOS = ["fecha_lote", "fecha_ingreso", "avisos_del_lote", "pares_candidatos", "pares_puntuados",
                 "retenidos", "publicados_con_revision", "publicados"]
 COL_COLA = ["id_par", "fecha_lote", "aviso_nuevo", "aviso_catalogo", "id_aviso_nuevo", "id_aviso_catalogo",
-            "id_inmobiliaria", "probabilidad", "zona", "puntaje_gold"]
+            "id_inmobiliaria", "probabilidad", "zona", "puntaje_gold", "motivos"]
 COL_DECISIONES = ["id", "fecha", "id_par", "aviso_nuevo", "aviso_catalogo", "decision", "persona", "comentario"]
+# Avisos que entraron por CSV (`carga_csv`): no están en Gold, así que sus datos se guardan acá.
+COL_CARGADOS = ["id_aviso", "lote", "huella", "codigo", "resultado", "probabilidad_max", "parecido_a", "inmobiliaria",
+                "fuente", "fecha_alta", "tipo_propiedad", "tipo_operacion", "precio_usd", "superficie_total_m2",
+                "ambientes", "dormitorios", "direccion", "titulo", "descripcion", "latitud", "longitud"]
 
 
 # ------------------------------------------------------------------ archivos
@@ -60,7 +65,11 @@ def _leer(nombre: str, columnas: List[str], ruta: Optional[Path]) -> pd.DataFram
     f = carpeta(ruta) / nombre
     if not f.exists():
         return pd.DataFrame(columns=columnas)
-    return pd.read_csv(f, dtype=str, keep_default_na=False)
+    df = pd.read_csv(f, dtype=str, keep_default_na=False)
+    for columna in columnas:   # un archivo guardado antes puede no tener las columnas nuevas
+        if columna not in df.columns:
+            df[columna] = ""
+    return df
 
 
 def _agregar(nombre: str, columnas: List[str], filas: List[Dict[str, Any]], ruta: Optional[Path]) -> None:
@@ -68,13 +77,20 @@ def _agregar(nombre: str, columnas: List[str], filas: List[Dict[str, Any]], ruta
         return
     f = carpeta(ruta) / nombre
     f.parent.mkdir(parents=True, exist_ok=True)
-    df = pd.concat([_leer(nombre, columnas, ruta), pd.DataFrame(filas, columns=columnas).astype(str)],
-                   ignore_index=True)
+    nuevas = pd.DataFrame(filas, columns=columnas).astype(object)
+    nuevas = nuevas.where(nuevas.notna(), "").astype(str)   # un dato vacío se guarda vacío, no como "None"
+    df = pd.concat([_leer(nombre, columnas, ruta), nuevas], ignore_index=True)
     df[columnas].to_csv(f, index=False)
 
 
 def _ahora() -> str:
     return dt.datetime.now().isoformat(timespec="seconds")
+
+
+def motivo_de(prob: pd.Series, id_par: str) -> str:
+    """Los motivos que el modelo dio para un par, listos para guardar en la cola (vacío si no los informa)."""
+    motivos = prob.attrs.get("motivos", {}).get(id_par)
+    return json.dumps(motivos, ensure_ascii=False) if motivos else ""
 
 
 def ingresos(ruta: Optional[Path] = None) -> pd.DataFrame:
@@ -87,10 +103,35 @@ def decisiones(ruta: Optional[Path] = None) -> pd.DataFrame:
 
 def limpiar(ruta: Optional[Path] = None) -> None:
     """Borra los lotes ingresados, la cola y las decisiones (para empezar una demo de cero)."""
-    for nombre in ("ingresos.csv", "cola_duplicados.csv", "decisiones_duplicados.csv"):
+    for nombre in ("ingresos.csv", "cola_duplicados.csv", "decisiones_duplicados.csv", "avisos_cargados.csv"):
         f = carpeta(ruta) / nombre
         if f.exists():
             f.unlink()
+
+
+def avisos_cargados(ruta: Optional[Path] = None) -> pd.DataFrame:
+    return _leer("avisos_cargados.csv", COL_CARGADOS, ruta)
+
+
+def registrar_lote(fila: Dict[str, Any], filas_cola: List[Dict[str, Any]], ruta: Optional[Path] = None,
+                   cargados: Optional[List[Dict[str, Any]]] = None) -> None:
+    """Guarda un lote ya evaluado: sus pares a revisar y, si vino por CSV, sus avisos."""
+    _agregar("cola_duplicados.csv", COL_COLA, filas_cola, ruta)
+    _agregar("avisos_cargados.csv", COL_CARGADOS, cargados or [], ruta)
+    _agregar("ingresos.csv", COL_INGRESOS, [{**fila, "fecha_ingreso": _ahora()}], ruta)
+
+
+def fichas_cargadas(ruta: Optional[Path] = None) -> Dict[str, Dict[str, Any]]:
+    """Las fichas de los avisos que entraron por CSV, con el mismo formato que `detalles_avisos`."""
+    numeros = ("precio_usd", "superficie_total_m2", "ambientes", "dormitorios", "latitud", "longitud")
+    fichas = {}
+    for fila in avisos_cargados(ruta).to_dict(orient="records"):
+        ficha = {k: (v if v != "" else None) for k, v in fila.items()}
+        for k in numeros:
+            if ficha[k] is not None:
+                ficha[k] = float(ficha[k])
+        fichas[ficha["id_aviso"]] = ficha
+    return fichas
 
 
 # ------------------------------------------------------------------ ingreso de un lote
@@ -143,7 +184,7 @@ def ingresar_lote(con, puntuar: Callable[[List[str]], pd.Series], fecha: str, ru
                 "id_aviso_nuevo": r.ia if nuevo_a else r.ib, "id_aviso_catalogo": r.ib if nuevo_a else r.ia,
                 "id_inmobiliaria": (r.inm_a if nuevo_a else r.inm_b) or "",
                 "probabilidad": round(p, 3), "zona": "retener" if p >= UMBRAL_RETENER else "revisar",
-                "puntaje_gold": round(float(r.puntaje_gold), 3)})
+                "puntaje_gold": round(float(r.puntaje_gold), 3), "motivos": motivo_de(prob, r.id_par)})
     cola_lote = pd.DataFrame(filas_cola, columns=COL_COLA)
     retenidos = cola_lote.loc[cola_lote["zona"] == "retener", "aviso_nuevo"].nunique()
     en_revision = cola_lote.loc[~cola_lote["aviso_nuevo"].isin(
@@ -237,14 +278,17 @@ def etiquetas_nuevas(ruta: Optional[Path] = None) -> pd.DataFrame:
                          "fecha": c["fecha_decision"]})
 
 
-def detalle_par(con, id_aviso_nuevo: str, id_aviso_catalogo: str) -> Dict[str, Dict[str, Any]]:
-    """Los dos avisos lado a lado, para que la persona compare."""
-    cur = con.execute("""
+def detalles_avisos(con, ids: List[str]) -> Dict[str, Dict[str, Any]]:
+    """Los datos de varios avisos en una sola consulta: cada consulta recorre la tabla entera (más de un segundo),
+    así que conviene pedirlos juntos y no de a uno."""
+    if not ids:
+        return {}
+    cur = con.execute(f"""
         SELECT a.id_aviso, a.id_origen AS codigo, coalesce(i.razon_social, a.id_inmobiliaria) AS inmobiliaria,
                a.id_fuente AS fuente, a.fecha_alta, a.tipo_propiedad, a.tipo_operacion,
                a.precio_usd_normalizado AS precio_usd, a.superficie_total_m2, a.ambientes, a.dormitorios,
                a.direccion_limpia AS direccion, a.titulo_limpio AS titulo, a.descripcion_limpia AS descripcion
         FROM dim_aviso a LEFT JOIN dim_inmobiliaria i USING (id_inmobiliaria)
-        WHERE a.id_aviso IN (?, ?)""", [id_aviso_nuevo, id_aviso_catalogo])
-    filas = {f[0]: dict(zip([d[0] for d in cur.description], f)) for f in cur.fetchall()}
-    return {"nuevo": filas.get(id_aviso_nuevo, {}), "catalogo": filas.get(id_aviso_catalogo, {})}
+        WHERE a.id_aviso IN ({", ".join("?" * len(ids))})""", list(ids))
+    return {f[0]: dict(zip([d[0] for d in cur.description], f)) for f in cur.fetchall()}
+

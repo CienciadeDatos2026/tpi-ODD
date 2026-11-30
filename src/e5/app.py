@@ -12,28 +12,36 @@ from __future__ import annotations
 
 import json
 import sys
-from datetime import date
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
 if str(RAIZ) not in sys.path:
     sys.path.insert(0, str(RAIZ))
 
-import pandas as pd  # noqa: E402
 import streamlit as st  # noqa: E402
 
-from src.e5 import acciones, criterios, duplicados, estilo as E, trazas  # noqa: E402
+from src.e5 import estilo as E  # noqa: E402
+
+st.set_page_config(page_title="Agente de catálogo · Properati", page_icon=":material/apartment:", layout="wide")
+# Al entrar, pantalla de carga mientras se arma la página: los import de abajo y las primeras consultas tardan.
+# El lugar se reserva en todas las ejecuciones para que el resto de la página no cambie de posición.
+carga_inicial = st.empty()
+if "pagina_lista" not in st.session_state:
+    E.pantalla_de_carga(carga_inicial)
+
+import pandas as pd  # noqa: E402
+
+from src.e5 import acciones, carga_csv, criterios, duplicados, motivos, trazas  # noqa: E402
 from src.e5.agente import Disparador, Paso, armar_agente  # noqa: E402
 from src.e5.enrutador import EnrutadorAutomatico, elegir  # noqa: E402
 from src.e5.herramientas import PROPORCION_30D_FUERTE  # noqa: E402
 from src.e5.modelo_pares import (UMBRAL_REVISAR_DESPUES, UMBRAL_REVISAR_PRIMERO, entrenar,  # noqa: E402
                                  ruta_modelo)
 
-st.set_page_config(page_title="Agente de catálogo · Properati", page_icon=":material/apartment:", layout="wide")
 E.aplicar()
 
 ESTADOS = {"pendiente_aprobacion": "Pendiente", "aprobada": "Aprobada", "rechazada": "Rechazada",
-           "ejecutada": "Ejecutada"}
+           "ejecutada": "Ejecutada", "hecha": "Hecha"}
 TIPOS = {"alerta_sancion": "Alerta de posible sanción", "tarea_revision": "Tarea de revisión",
          "notificacion_descargo": "Notificación y plazo de descargo"}
 # Pedidos donde el agente aporta de verdad: interpretar, encadenar pasos, respetar una negación, explicar o
@@ -48,26 +56,30 @@ EJEMPLOS = {  # etiqueta corta -> pedido completo
     "Nombre ambiguo": "Revisá a Ferreyra por abril de 2026.",
     "Comparar y actuar": "¿Los avisos 419433 y 419434 son la misma propiedad? Si lo son, creá una tarea para "
                          "revisarlos.",
-    "Resumir un lote": "¿Cómo quedó el lote de avisos nuevos del 15/07/2026? ¿Alguno de los retenidos es de una "
+    "Resumir un lote": "¿Cómo quedaron los avisos cargados por CSV? ¿Alguno de los retenidos es de una "
                        "inmobiliaria en C3 o C4?",
-    "Explicar un retenido": "¿Por qué quedó retenido el aviso 419434? ¿Su inmobiliaria tiene antecedentes?",
+    "Explicar un retenido": "¿Por qué quedó retenido el aviso NUEVO-101? ¿Su inmobiliaria tiene antecedentes?",
 }
 MODOS = {"pregunta": ":material/chat_bubble: Pregunta", "cierre_mes": ":material/calendar_month: Cierre de mes",
-         "avisos_nuevos": ":material/inbox: Ingreso de avisos"}
+         "avisos_csv": ":material/inbox: Ingreso de avisos"}
+CARGAS = {"archivo": ":material/upload_file: Subir un archivo", "texto": ":material/content_paste: Pegar el texto"}
 NOMBRES_SISTEMA = {"agente": "Agente (decide un modelo de lenguaje)", "reglas": "Reglas fijas (decide el código)",
                    "automatico": "Automático"}
 MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio"]
 ICONOS = {"consultar_datos": ":material/search:", "inmobiliarias_en_riesgo": ":material/monitoring:",
           "evidencia_inmobiliaria": ":material/receipt_long:", "comparar_avisos": ":material/compare_arrows:",
           "ingresar_avisos_nuevos": ":material/inbox:", "consultar_revision_duplicados": ":material/content_copy:",
-          "crear_tarea_revision": ":material/task_alt:",
+          "ingresar_csv": ":material/upload_file:", "crear_tarea_revision": ":material/task_alt:",
           "proponer_alerta_sancion": ":material/flag:"}
 NOMBRES = {"consultar_datos": "Consultar datos (Text-to-SQL de E4)", "inmobiliarias_en_riesgo": "Inmobiliarias en riesgo",
            "evidencia_inmobiliaria": "Evidencia de la inmobiliaria", "comparar_avisos": "Comparar avisos (modelo de E3)",
            "ingresar_avisos_nuevos": "Ingresar avisos nuevos (modelo de E3)",
+           "ingresar_csv": "Cargar avisos del CSV (modelo de E3)",
            "consultar_revision_duplicados": "Consultar la revisión de duplicados", "crear_tarea_revision": "Crear tarea de revisión",
            "proponer_alerta_sancion": "Proponer alerta de sanción"}
-DESTACADOS = ("consultar_datos", "comparar_avisos", "ingresar_avisos_nuevos")
+INGRESOS = ("ingresar_avisos_nuevos", "ingresar_csv")
+DESTACADOS = ("consultar_datos", "comparar_avisos") + INGRESOS
+ADELANTO = 20  # pares siguientes cuyas fichas se traen de antemano en Revisar duplicados
 ESTADOS_AVISO = {"retenido": "Retenido", "duplicado": "Duplicado confirmado", "publicado": "Publicado"}
 TONO_AVISO = {"retenido": "pendiente_aprobacion", "duplicado": "rechazada", "publicado": "ejecutada"}  # su resultado también se muestra debajo de la respuesta
 
@@ -80,6 +92,13 @@ def agente():
 # ------------------------------------------------------------------ cómo se muestra cada paso
 def tabla(filas, columnas=None) -> None:
     st.dataframe(pd.DataFrame(filas, columns=columnas), hide_index=True, width="stretch")
+
+
+def estado_visible(tipo: str, estado: str) -> tuple:
+    """(clase de la insignia, texto). Una tarea "ejecutada" solo está anotada: en la página es una tarea abierta."""
+    if tipo == "tarea_revision" and estado == "ejecutada":
+        return "abierta", "Abierta"
+    return estado, ESTADOS.get(estado, estado)
 
 
 def mostrar_criterio(c: dict, historial=None) -> None:
@@ -143,7 +162,7 @@ def mostrar_resultado_herramienta(paso: Paso) -> None:
         mostrar_evidencia(r)
         if r.get("republicaciones"):
             tabla(r["republicaciones"])
-    elif paso.herramienta == "ingresar_avisos_nuevos" and "avisos_del_lote" in r:
+    elif paso.herramienta in INGRESOS and "avisos_del_lote" in r:
         mostrar_lote(r)
     elif paso.herramienta == "consultar_revision_duplicados" and ("estados" in r or "pares" in r):
         if "pares" in r:
@@ -159,7 +178,9 @@ def mostrar_resultado_herramienta(paso: Paso) -> None:
             if r.get("retenidos_por_inmobiliaria"):
                 tabla(r["retenidos_por_inmobiliaria"])
     elif "id_accion" in r:
-        E.pintar(E.insignia(ESTADOS.get(r["estado"], r["estado"]), r["estado"]) + f"Acción #{E.esc(r['id_accion'])}")
+        tipo = "tarea_revision" if paso.herramienta == "crear_tarea_revision" else "alerta_sancion"
+        clase, texto = estado_visible(tipo, r["estado"])
+        E.pintar(E.insignia(texto, clase) + f"Acción #{E.esc(r['id_accion'])}")
     else:
         st.json(r, expanded=False)
 
@@ -168,7 +189,11 @@ def mostrar_lote(r: dict) -> None:
     E.pintar(E.datos([("Avisos del lote", r["avisos_del_lote"]), ("Retenidos", r["retenidos"]),
                       ("Publicados con un par en revisión", r["publicados_con_revision"]),
                       ("Publicados", r["publicados"])]))
-    if r.get("ejemplos_retenidos"):
+    if r.get("detalle"):   # carga por CSV: qué pasó con cada aviso
+        tabla([[d["aviso_nuevo"], d["resultado"],
+                "—" if d["probabilidad"] is None else f"{d['probabilidad']:.0%}", d["parecido_a"] or "—"]
+               for d in r["detalle"]], ["Aviso nuevo", "Resultado", "Probabilidad más alta", "Se parece a"])
+    elif r.get("ejemplos_retenidos"):
         tabla(r["ejemplos_retenidos"])
     st.caption(("El lote ya se había ingresado: se muestra cómo quedó. " if r.get("ya_ingresado") else "")
                + "Los retenidos no se publican hasta que una persona decida en la pestaña Revisar duplicados. "
@@ -183,7 +208,7 @@ def mostrar_destacado(paso: Paso) -> None:
             st.caption(f"Se muestran las primeras 10 de {r.get('n_filas')} filas.")
     elif paso.herramienta == "comparar_avisos" and "probabilidad_misma_propiedad" in r:
         mostrar_comparacion(r)
-    elif paso.herramienta == "ingresar_avisos_nuevos" and "avisos_del_lote" in r:
+    elif paso.herramienta in INGRESOS and "avisos_del_lote" in r:
         mostrar_lote(r)
 
 
@@ -207,8 +232,37 @@ def mostrar_paso(paso: Paso) -> None:
 
 def mostrar_acciones(lista) -> None:
     for a in lista:
-        E.pintar(E.fila_accion(a["titulo"], a["estado"], ESTADOS.get(a["estado"], a["estado"]),
+        clase, texto = estado_visible(a["tipo"], a["estado"])
+        E.pintar(E.fila_accion(a["titulo"], clase, texto,
                                f"{TIPOS.get(a['tipo'], a['tipo'])} #{a['id']}", a["tipo"] == "alerta_sancion"))
+
+
+def mostrar_detalle_tarea(ev: dict) -> None:
+    """Los datos que el código adjuntó a la tarea: cambian según para qué se creó."""
+    if not ev:
+        st.caption("Esta tarea no tiene datos adjuntos: lo que hay que revisar está en la descripción.")
+    elif "seguimiento_mes" in ev:
+        lista = ev.get("inmobiliarias", [])
+        st.markdown(f"**{ev['cantidad']} inmobiliarias para seguir** · riesgo repetido hasta "
+                    f"{ev['seguimiento_mes']}")
+        tabla([[i["id_inmobiliaria"], i["razon_social"], i["meses_con_riesgo"]] for i in lista],
+              ["Código", "Inmobiliaria", f"Meses con riesgo (de {criterios.parametro('meses_ventana_seguimiento')})"])
+        if ev["cantidad"] > len(lista):
+            st.caption(f"La tarea guarda las primeras {len(lista)}.")
+    elif "fecha" in ev:
+        avisos = ev.get("avisos", [])
+        E.pintar(E.datos([("Lote", ev["fecha"]), ("Avisos retenidos", ev.get("retenidos")),
+                          ("Publicados con un par en revisión", ev.get("publicados_con_revision"))]))
+        tabla([[a["aviso_nuevo"], a["parecido_a"], f"{a['probabilidad']:.0%}"] for a in avisos],
+              ["Aviso nuevo", "Se parece a", "Probabilidad"])
+        st.caption((f"Se muestran {len(avisos)} de los retenidos. " if ev.get("retenidos", 0) > len(avisos) else "")
+                   + "Cada par se decide en la pestaña Revisar duplicados.")
+    elif ev.get("hay_datos"):
+        mostrar_evidencia(ev)
+        if ev.get("republicaciones"):
+            tabla(ev["republicaciones"])
+    else:
+        st.caption("No hay datos de esa inmobiliaria en el mes indicado.")
 
 
 def es_salida_cruda(texto: str) -> bool:
@@ -260,10 +314,10 @@ def ficha_aviso(a: dict, titulo: str) -> None:
     if not a:
         st.caption("Sin datos del aviso.")
         return
-    E.pintar(E.insignia(titulo, "oscura") + f'<b>{E.esc(a.get("codigo"))}</b> '
+    E.pintar('<div class="cabecera-aviso">' + E.insignia(titulo, "oscura") + f'<b>{E.esc(a.get("codigo"))}</b> '
              f'<span class="meta">· {E.esc(a.get("inmobiliaria"))} · {E.esc(a.get("fuente"))} · '
-             f'alta {E.esc(a.get("fecha_alta"))}</span>'
-             f'<div style="margin-top:8px;font-weight:500">{E.esc((a.get("titulo") or "")[:140])}</div>')
+             f'alta {E.esc(a.get("fecha_alta"))}</span></div>'
+             f'<div class="titulo-aviso">{E.esc((a.get("titulo") or "")[:140])}</div>')
     E.pintar(E.datos([("Precio", numero(a.get("precio_usd"), " USD")), ("Superficie", numero(a.get("superficie_total_m2"), " m²")),
                       ("Ambientes", numero(a.get("ambientes"))), ("Dormitorios", numero(a.get("dormitorios")))]))
     st.caption(f"{a.get('tipo_propiedad') or ''} · {a.get('tipo_operacion') or ''} · {a.get('direccion') or 'sin dirección'}")
@@ -272,17 +326,46 @@ def ficha_aviso(a: dict, titulo: str) -> None:
             st.write(a["descripcion"][:1200])
 
 
+def fichas_de(cola: pd.DataFrame, cuantos: int) -> dict:
+    """Datos de los avisos de los pares a la vista. Se guardan en la sesión y, cuando falta alguno, se traen de una
+    vez también los de los pares siguientes: así decidir un par no vuelve a consultar la base."""
+    guardadas = st.session_state.setdefault("fichas", {})
+    guardadas.update(duplicados.fichas_cargadas())   # los que entraron por CSV no están en la base
+    columnas = ["id_aviso_nuevo", "id_aviso_catalogo"]
+    if any(i not in guardadas for i in cola.head(cuantos)[columnas].values.ravel()):
+        faltan = [i for i in dict.fromkeys(cola.head(cuantos + ADELANTO)[columnas].values.ravel())
+                  if i not in guardadas]
+        con = agente().ctx.con.cursor()  # conexión propia: la compartida falla si hay otra consulta en curso
+        encontradas = duplicados.detalles_avisos(con, faltan)
+        guardadas.update({i: encontradas.get(i, {}) for i in faltan})
+    return guardadas
+
+
 def usar_ejemplo() -> None:
     elegido = st.session_state.get("ejemplo")
     if elegido:
         st.session_state.pregunta = EJEMPLOS[elegido]
 
 
+def leer_archivo(contenido: bytes) -> str:
+    """Excel suele guardar en Latin-1; el resto, en UTF-8."""
+    try:
+        return contenido.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return contenido.decode("latin-1")
+
+
 # ------------------------------------------------------------------ encabezado
-E.pintar(E.marca("Properati · Catálogo", "Entrega 5 · Agentes · Equipo ODD"))
+res = acciones.resumen()
+pendientes = acciones.pendientes()
+res_dup = duplicados.resumen()
+E.pintar(E.marca("Properati · Catálogo", "Entrega 5 · Agentes · Equipo ODD")
+         # número junto a cada pestaña, según su posición
+         + E.contadores({2: len(pendientes), 3: res["tareas_abiertas"], 4: res_dup["pares_pendientes"]}))
 
 # ------------------------------------------------------------------ modelo de E3 entrenado
 if not ruta_modelo().exists():
+    carga_inicial.empty()
     st.warning("Falta el modelo de duplicados de E3 (`artifacts/e5/modelo_t08.joblib`). Se entrena una sola vez "
                "con los pares etiquetados y tarda alrededor de un minuto.")
     if st.button("Entrenar el modelo ahora", type="primary"):
@@ -295,14 +378,15 @@ if not ruta_modelo().exists():
 st.session_state.setdefault("corridas", [])
 st.session_state.setdefault("tokens", 0)
 st.session_state.setdefault("pregunta", next(iter(EJEMPLOS.values())))
+# Se reasigna en cada ejecución para que el texto pegado no se pierda al pasar a "Subir un archivo".
+st.session_state.csv_pegado = st.session_state.get("csv_pegado", "")
 
 # ------------------------------------------------------------------ pestañas
-res = acciones.resumen()
-pendientes = acciones.pendientes()
-res_dup = duplicados.resumen()
-tab_agente, tab_pend, tab_dup, tab_hist = st.tabs(
-    [":material/smart_toy: Agente", f":material/pending_actions: Pendientes ({len(pendientes)})",
-     f":material/content_copy: Revisar duplicados ({res_dup['pares_pendientes']})", ":material/history: Historial"])
+# Los nombres son fijos (los contadores van en el encabezado, por CSS): si cambiara el nombre de una pestaña,
+# Streamlit volvería a la primera después de cada decisión.
+tab_agente, tab_pend, tab_tareas, tab_dup, tab_hist = st.tabs(
+    [":material/smart_toy: Agente", ":material/pending_actions: Pendientes", ":material/task_alt: Tareas",
+     ":material/content_copy: Revisar duplicados", ":material/history: Historial"])
 
 with tab_agente:
     izquierda, derecha = st.columns([1.1, 1], gap="large", vertical_alignment="bottom")
@@ -314,7 +398,7 @@ with tab_agente:
                              ("aprobadas", res["alertas_aprobadas"], "verde")]))
     with derecha:
         E.pintar(E.mosaico([
-            E.tarjeta_tono("Tareas de revisión", res["tareas"], "oliva", "tarea"),
+            E.tarjeta_tono("Tareas abiertas", res["tareas_abiertas"], "oliva", "tarea"),
             E.tarjeta_tono("Avisos retenidos", res_dup["retenidos"], "niebla", "copia"),
         ]))
 
@@ -334,15 +418,27 @@ with tab_agente:
             disparador = Disparador("cierre_mes", mes=mes)
             entrada = f"Cierre del mes {mes}"
         else:
-            dia = st.date_input("Lote de avisos que llega (los publicados ese día)", value=date(2026, 7, 15),
-                                min_value=date(2026, 1, 1), max_value=date(2026, 8, 31), format="DD/MM/YYYY")
-            st.caption("Simulación: los avisos de ese día se tratan como recién llegados y todavía sin publicar. "
-                       "Se comparan con el catálogo y los posibles duplicados quedan retenidos. No se escribe nada "
-                       "en los datos: el estado se guarda aparte, en artifacts/e5/.")
-            disparador = Disparador("avisos_nuevos", fecha=dia.isoformat())
-            entrada = f"Llegó el lote de avisos del {dia.strftime('%d/%m/%Y')}"
+            como = st.segmented_control("Cómo cargar los avisos", list(CARGAS), format_func=CARGAS.get,
+                                        default="archivo", required=True, key="como_cargar")
+            if como == "archivo":
+                archivo = st.file_uploader("Archivo CSV", type=["csv", "txt"])
+                texto = leer_archivo(archivo.getvalue()) if archivo else ""
+                entrada = f"Avisos nuevos del archivo {archivo.name}" if archivo else ""
+            else:
+                texto = st.text_area("Texto del CSV", key="csv_pegado", height=200,
+                                     placeholder=",".join(carga_csv.COLUMNAS))
+                entrada = "Avisos nuevos pegados como CSV"
+            with st.expander("Qué columnas lleva el CSV", icon=":material/table:"):
+                st.markdown(f"La primera línea tiene los nombres de las columnas. Obligatorias: "
+                            f"**{', '.join(carga_csv.OBLIGATORIAS)}**. Hasta {carga_csv.MAX_AVISOS} avisos por vez, "
+                            "separados por comas o por punto y coma. Para que un aviso se compare, la zona "
+                            "(provincia, localidad y barrio o coordenadas) tiene que escribirse como en el catálogo.")
+                st.code(",".join(carga_csv.COLUMNAS), language=None, wrap_lines=True)
+            st.caption("Se comparan con los avisos activos al 31/07/2026 y los posibles duplicados quedan retenidos. "
+                       "No se escribe nada en los datos: se guarda aparte, en artifacts/e5/.")
+            disparador = Disparador("avisos_csv", texto=texto.strip())
 
-        sin_texto = disparador.tipo == "pregunta" and not disparador.texto
+        sin_texto = disparador.tipo in ("pregunta", "avisos_csv") and not disparador.texto
         c_nota, c_boton = st.columns([2.2, 1], vertical_alignment="center")
         with c_nota:
             st.caption(f"Tokens del agente en esta sesión: {st.session_state.tokens:,}".replace(",", "."))
@@ -419,6 +515,45 @@ with tab_pend:
                 st.toast(f"Alerta #{a['id']} rechazada.")
                 st.rerun()
 
+with tab_tareas:
+    registro = acciones.listar()
+    tareas = registro[registro["tipo"] == "tarea_revision"]
+    if tareas.empty:
+        E.pintar('<div class="vacio">Todavía no hay tareas. Se crean con un <b>Cierre de mes</b>, un '
+                 '<b>Ingreso de avisos</b> o cuando se lo pedís al agente.</div>')
+    else:
+        filtros = {"ejecutada": f"Abiertas ({res['tareas_abiertas']})",
+                   "hecha": f"Hechas ({res['tareas'] - res['tareas_abiertas']})"}
+        filtro = st.segmented_control("Mostrar", list(filtros), format_func=filtros.get, default="ejecutada",
+                                      required=True, key="filtro_tareas")
+        lista = tareas[tareas["estado"] == filtro].iloc[::-1]
+        if lista.empty:
+            E.pintar('<div class="vacio">'
+                     + ("No quedan tareas abiertas." if filtro == "ejecutada"
+                        else "Todavía no marcaste ninguna tarea como hecha.") + "</div>")
+        for _, t in lista.iterrows():
+            with st.container(border=True, key=f"tarea{t['id']}"):
+                autor = "reglas fijas" if t["creada_por"] == "reglas" else t["creada_por"]
+                detalle = (f"{E.esc(t['detalle'])}<br>Creada por: {E.esc(autor)} · {E.esc(t['disparador'])} · "
+                           f"{E.esc(t['fecha'].replace('T', ' '))}")
+                clase, texto = estado_visible(t["tipo"], t["estado"])
+                E.pintar(E.fila_accion(t["titulo"], clase, texto, f"{TIPOS[t['tipo']]} #{t['id']}", False, detalle))
+                with st.expander("Ver detalle", icon=":material/search:"):
+                    mostrar_detalle_tarea(json.loads(t["evidencia"]) if t["evidencia"] else {})
+                if t["estado"] == "ejecutada":
+                    comentario = st.text_input("Comentario (opcional)", value=t["comentario"], key=f"comt{t['id']}")
+                    if st.button("Marcar como hecha", key=f"hecha{t['id']}", icon=":material/check:", type="primary"):
+                        acciones.marcar_tarea(t["id"], True, comentario=comentario)
+                        st.toast(f"Tarea #{t['id']} marcada como hecha.")
+                        st.rerun()
+                else:
+                    st.caption(f"Hecha por {t['resuelta_por']} · {t['fecha_resolucion'].replace('T', ' ')}"
+                               + (f" · {t['comentario']}" if t["comentario"] else ""))
+                    if st.button("Reabrir", key=f"reabrir{t['id']}", icon=":material/undo:"):
+                        acciones.marcar_tarea(t["id"], False)
+                        st.toast(f"Tarea #{t['id']} reabierta.")
+                        st.rerun()
+
 with tab_dup:
     E.pintar(E.saludo("Posibles duplicados.")
              + E.datos([("Lotes ingresados", res_dup["lotes"]), ("Pares por decidir", res_dup["pares_pendientes"]),
@@ -441,7 +576,7 @@ with tab_dup:
             cola = cola[cola["fecha_lote"] == lote]
         cuantos = c_cant.select_slider("Pares a mostrar", [5, 10, 20, 50], value=5)
         st.caption(f"{len(cola)} pares por decidir, de mayor a menor probabilidad.")
-        con = agente().ctx.con
+        fichas = fichas_de(cola, cuantos)
         for _, par in cola.head(cuantos).iterrows():
             with st.container(border=True, key=f"par{par['id_par'][:16]}"):
                 zona = "retenido: no se publica todavía" if par["zona"] == "retener" else "publicado, con el par en revisión"
@@ -451,12 +586,13 @@ with tab_dup:
                                    [(UMBRAL_REVISAR_DESPUES, "no unificar", "coral"),
                                     (UMBRAL_REVISAR_PRIMERO, "revisar después", "ambar"),
                                     (1.0, "retener", "verde")]))
-                avisos = duplicados.detalle_par(con, par["id_aviso_nuevo"], par["id_aviso_catalogo"])
+                por_que = json.loads(par["motivos"]) if par["motivos"] else {}
+                E.pintar(E.motivos(par["probabilidad"], motivos.para_mostrar(por_que)))
                 izq, der = st.columns(2, gap="medium")
                 with izq:
-                    ficha_aviso(avisos["nuevo"], f"Nuevo · lote {par['fecha_lote']}")
+                    ficha_aviso(fichas[par["id_aviso_nuevo"]], f"Nuevo · lote {par['fecha_lote']}")
                 with der:
-                    ficha_aviso(avisos["catalogo"], "Ya en el catálogo")
+                    ficha_aviso(fichas[par["id_aviso_catalogo"]], "Ya en el catálogo")
                 clave = par["id_par"][:16]
                 comentario = st.text_input("Comentario (opcional)", key=f"cdup{clave}")
                 b1, b2, b3, _ = st.columns([1.2, 1, 1, 1.5])
@@ -493,8 +629,10 @@ with tab_hist:
     if historial.empty:
         E.pintar('<div class="vacio">Todavía no hay acciones. Se guardan en artifacts/e5/acciones.csv.</div>')
     else:
-        vista = historial.assign(tipo=historial["tipo"].map(TIPOS), estado=historial["estado"].map(ESTADOS),
-                                 fecha=historial["fecha"].str.replace("T", " "))
+        vista = historial.assign(
+            tipo=historial["tipo"].map(TIPOS),
+            estado=[estado_visible(t, e)[1] for t, e in zip(historial["tipo"], historial["estado"])],
+            fecha=historial["fecha"].str.replace("T", " "))
         st.dataframe(vista[["id", "fecha", "tipo", "estado", "titulo", "disparador", "resuelta_por", "comentario"]]
                      .iloc[::-1], hide_index=True, width="stretch")
         st.download_button("Descargar el registro (CSV)", historial.to_csv(index=False).encode("utf-8"),
@@ -529,3 +667,7 @@ with tab_hist:
             st.session_state.corridas = []
             st.toast("Demo reiniciada.")
             st.rerun()
+
+# ------------------------------------------------------------------ la página terminó de armarse
+st.session_state.pagina_lista = True
+carga_inicial.empty()

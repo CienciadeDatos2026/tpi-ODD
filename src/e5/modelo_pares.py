@@ -17,6 +17,7 @@ import joblib
 import numpy as np
 import pandas as pd
 
+from src.e5.motivos import resumir
 from src.ml.features import columnas_de, construir_features
 from src.ml.modelado import armar_pipeline, preparar_matriz
 from src.ml.rutas import carpeta_etiquetas
@@ -38,10 +39,10 @@ def ruta_modelo() -> Path:
     return get_project_root() / "artifacts" / "e5" / "modelo_t08.joblib"
 
 
-def _variables(id_pares: list[str], tfidf) -> pd.DataFrame:
-    textos = textos_de_pares(id_pares)
-    texto = variables_de_textos(textos, tfidf).join(variables_de_texto_generico(id_pares))
-    return construir_features(id_pares).join(texto)
+def _variables(id_pares: list[str], tfidf, gold: Path | None = None) -> pd.DataFrame:
+    textos = textos_de_pares(id_pares, gold)
+    texto = variables_de_textos(textos, tfidf).join(variables_de_texto_generico(id_pares, gold))
+    return construir_features(id_pares, gold).join(texto)
 
 
 def entrenar(ruta: Path | None = None) -> Path:
@@ -83,15 +84,24 @@ def zona(probabilidad: float) -> str:
     return "no_unificar"
 
 
-def puntuar(id_pares: list[str]) -> pd.Series:
-    """Probabilidad de que cada par sea la misma propiedad, en el mismo orden que `id_pares`."""
+def puntuar(id_pares: list[str], gold: Path | None = None) -> pd.Series:
+    """Probabilidad de que cada par sea la misma propiedad, en el mismo orden que `id_pares`.
+
+    `gold` permite puntuar pares de una copia de Gold (los avisos cargados por CSV). En `.attrs["motivos"]` va,
+    por par, qué sube y qué baja su probabilidad (ver `motivos.py`)."""
     if not id_pares:
         return pd.Series(dtype=float)
     art = cargar()
-    feat = _variables(list(dict.fromkeys(id_pares)), art["tfidf"])
+    feat = _variables(list(dict.fromkeys(id_pares)), art["tfidf"], gold)
     X = preparar_matriz(feat, art["num"], art["cat"])
-    p = art["modelo"].predict_proba(X)[:, 1]
-    return pd.Series(np.round(p, 3), index=feat.index).loc[id_pares]
+    modelo = art["modelo"]
+    p = modelo.predict_proba(X)[:, 1]
+    salida = pd.Series(np.round(p, 3), index=feat.index).loc[id_pares]
+    # Aporte de cada variable en la regresión logística: valor estandarizado por su peso.
+    matriz = modelo[:-1].transform(X)
+    aportes = matriz * modelo[-1].coef_[0]
+    salida.attrs["motivos"] = {par: resumir(aportes.loc[par].to_dict(), X.loc[par].to_dict()) for par in X.index}
+    return salida
 
 
 if __name__ == "__main__":

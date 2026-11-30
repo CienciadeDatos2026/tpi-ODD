@@ -86,6 +86,27 @@ class EnrutadorReglas:
                 lineas.append(f"Seguimiento C1: {seguimiento} inmobiliarias, "
                               + ("tarea agrupada creada." if r.get("ok") else r.get("error", "sin tarea.")))
             res.respuesta = "\n".join(lineas) or f"Sin inmobiliarias en riesgo en {disparador.mes}."
+        elif disparador.tipo == "avisos_csv":
+            self.ctx.csv = disparador.texto   # va por el contexto para no copiar el archivo entero en la traza
+            lote = self._usar(res, "ingresar_csv")
+            if lote.get("error"):
+                res.respuesta = "No se cargó ningún aviso."
+                res.error = lote["error"]
+            else:
+                n = lote["avisos_del_lote"]
+                lineas = [f"Carga {lote['fecha']}: {n} {'aviso' if n == 1 else 'avisos'}. "
+                          f"Retenidos por posible duplicado: {lote['retenidos']}. "
+                          f"Publicados con un par en revisión: {lote['publicados_con_revision']}. "
+                          f"Publicados: {lote['publicados']}."]
+                if lote.get("ya_ingresado"):
+                    lineas.append("Ese CSV ya se había cargado: se muestra cómo quedó.")
+                elif lote["retenidos"]:
+                    r = self._usar(res, "crear_tarea_revision", titulo=f"Revisar duplicados de la carga {lote['fecha']}",
+                                   detalle=f"{lote['retenidos']} avisos retenidos esperan la decisión de una persona",
+                                   fecha_avisos=lote["fecha"])
+                    lineas.append("Tarea de revisión creada: los retenidos esperan en Revisar duplicados."
+                                  if r.get("ok") else r.get("error", ""))
+                res.respuesta = "\n".join(lineas)
         elif disparador.tipo == "avisos_nuevos":
             lote = self._usar(res, "ingresar_avisos_nuevos", fecha=disparador.fecha)
             if lote.get("error"):

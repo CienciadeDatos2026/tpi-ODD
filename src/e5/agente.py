@@ -78,7 +78,7 @@ Reglas:
 
 @dataclass
 class Disparador:
-    tipo: str                 # 'pregunta', 'cierre_mes' o 'avisos_nuevos'
+    tipo: str                 # 'pregunta', 'cierre_mes', 'avisos_nuevos' o 'avisos_csv' (este solo lo ven las reglas)
     texto: str = ""
     mes: str = ""
     fecha: str = ""
@@ -96,7 +96,7 @@ class Disparador:
 
     def etiqueta(self) -> str:
         return {"pregunta": f"pregunta: {self.texto[:60]}", "cierre_mes": f"cierre de mes {self.mes}",
-                "avisos_nuevos": f"avisos nuevos {self.fecha}"}[self.tipo]
+                "avisos_nuevos": f"avisos nuevos {self.fecha}", "avisos_csv": "avisos por CSV"}[self.tipo]
 
 
 @dataclass

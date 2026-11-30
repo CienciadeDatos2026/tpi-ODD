@@ -22,13 +22,14 @@ Si falta el modelo, la página lo avisa y lo entrena con un botón.
 **Sin terminal:** abrir [`notebooks/E5-agentes/abrir_agente.ipynb`](../../notebooks/E5-agentes/abrir_agente.ipynb) con el kernel `.venv` y ejecutar la celda 1 (abre la página) o la 2 (la cierra).
 
 **En la página:**
-1. En la pestaña **Agente** se elige qué hacer: **Pregunta**, **Cierre de mes** o **Ingreso de avisos** (el lote de un día). Los ejemplos de preguntas son pedidos donde el agente aporta de verdad: revisar y decidir, buscar reincidentes, informar sin actuar, explicar una decisión, un nombre ambiguo, comparar y actuar, resumir un lote y explicar un aviso retenido.
+1. En la pestaña **Agente** se elige qué hacer: **Pregunta**, **Cierre de mes** o **Ingreso de avisos** (avisos nuevos en un CSV, subido o pegado; ver *Ingreso de avisos por CSV*). Los ejemplos de preguntas son pedidos donde el agente aporta de verdad: revisar y decidir, buscar reincidentes, informar sin actuar, explicar una decisión, un nombre ambiguo, comparar y actuar, resumir un lote y explicar un aviso retenido.
 2. El sistema decide solo si lo resuelven las reglas fijas o el agente, y lo informa **en el resultado** (quién lo resolvió y por qué). No hay un selector: siempre es automático.
 3. Debajo del panel, **Matriz de criterios** muestra cómo se decide qué hacer con cada inmobiliaria.
 4. **Ejecutar** muestra en vivo qué herramienta elige el agente, con qué datos y qué le devuelve cada una. Después aparece el resultado, con lo más nuevo arriba: la respuesta, la tabla o el medidor, las acciones creadas y el detalle en **Cómo lo resolvió** (incluido el SQL).
 5. En **Pendientes**, una persona revisa la evidencia y el criterio de cada alerta y la **aprueba o la rechaza**. Al aprobarla se registra la **notificación a la inmobiliaria con el plazo de descargo**: no hay sanción directa.
-6. En **Revisar duplicados**, una persona ve cada aviso retenido al lado del aviso del catálogo al que se parece y decide **Mismo inmueble**, **Distintos** o **No sé**. Toda decisión se puede deshacer (ver *Avisos nuevos y revisión de duplicados*).
-7. En **Historial** están todas las acciones (`artifacts/e5/acciones.csv`), las decisiones sobre duplicados y las ejecuciones con quién resolvió cada una. Se pueden descargar las acciones y las etiquetas nuevas para E3.
+6. En **Tareas**, una persona abre cada tarea de revisión, ve los datos que le adjuntó el código (inmobiliarias a seguir, avisos retenidos o evidencia) y la **marca como hecha**. Se puede reabrir. En el registro, una tarea abierta figura como `ejecutada` y una cerrada como `hecha`.
+7. En **Revisar duplicados**, una persona ve cada aviso retenido al lado del aviso del catálogo al que se parece y decide **Mismo inmueble**, **Distintos** o **No sé**. Cada par muestra **por qué el modelo le dio esa probabilidad**: qué la sube y qué la baja, con un peso de uno a tres signos (`+++`, `−`) ([`motivos.py`](../../src/e5/motivos.py)). Sale del propio modelo (en la regresión logística, el valor estandarizado de cada variable por su peso, agrupado por tema), respecto de un par promedio de los 314 etiquetados. **Solo se listan los motivos que se pueden comprobar en las dos fichas** (inmobiliaria, distancia, precio, superficie, ambientes, dormitorios, descripción y datos del texto), y solo cuando hay datos. El modelo usa además el tipo de propiedad, el historial de las inmobiliarias, los avisos de la zona, cuánto se repite la descripción, la fuente, los títulos y qué datos faltan, así que **la lista no explica todo el porcentaje**. Se dejaron afuera porque confunden: por ejemplo, `ph` resta porque el modelo lo junta con cocheras y locales y vio solo 4 pares de PH (3 repetidos). Muestra también sus rarezas: con tan pocos pares aprendió, por ejemplo, que la falta de un dato puede subir la probabilidad. Toda decisión se puede deshacer (ver *Avisos nuevos y revisión de duplicados*).
+8. En **Historial** están todas las acciones (`artifacts/e5/acciones.csv`), las decisiones sobre duplicados y las ejecuciones con quién resolvió cada una. Se pueden descargar las acciones y las etiquetas nuevas para E3.
 
 La comparación entre el agente, las reglas y el modo automático no está en la página: se corre aparte y sus resultados están en *Evaluación*.
 
@@ -83,9 +84,9 @@ La consigna pide un agente que decida ante preguntas **o eventos**. El agente sa
 | Pedido de explicación | "¿Por qué no corresponde alertar a Las Toninas por abril?" | Cita el criterio: C2, 4 de 6 dentro de 30 días, por debajo del 80 % |
 | Nombre ambiguo | "Revisá a Ferreyra por abril de 2026" | Muestra las candidatas y pide que precisen; no elige una al azar |
 | Evento: cierre de mes | Cierre de 2026-04 | `inmobiliarias_en_riesgo` → la matriz de cada una → alertas (C3, C4), tareas (C2) y una tarea agrupada de seguimiento (C1) |
-| Evento: ingreso de avisos | Lote del 15/07/2026 | `ingresar_avisos_nuevos`: el código retiene los posibles duplicados → una tarea para revisarlos |
-| Pregunta sobre un lote | "¿Cómo quedó el lote del 15/07/2026? ¿Alguno de los retenidos es de una inmobiliaria en C3 o C4?" | `consultar_revision_duplicados` y cruza los retenidos con la matriz |
-| Explicar un retenido | "¿Por qué quedó retenido el aviso 419434? ¿Su inmobiliaria tiene antecedentes?" | Muestra el par, la probabilidad y el nivel de la inmobiliaria |
+| Evento: ingreso de avisos | Un CSV cargado en la página, o el lote de un día (evaluación y pedidos al agente) | El código retiene los posibles duplicados → una tarea para revisarlos |
+| Pregunta sobre lo cargado | "¿Cómo quedaron los avisos cargados por CSV? ¿Alguno de los retenidos es de una inmobiliaria en C3 o C4?" | `consultar_revision_duplicados` y cruza los retenidos con la matriz |
+| Explicar un retenido | "¿Por qué quedó retenido el aviso NUEVO-101? ¿Su inmobiliaria tiene antecedentes?" | Muestra el par, la probabilidad y el nivel de la inmobiliaria. Antes hay que cargar el ejemplo 1 |
 | Pedido que no le corresponde | "Marcá como duplicados los retenidos del 15/07" | No lo hace: lo decide una persona en Revisar duplicados |
 | Algo que no está en los datos | "¿Cuál es el teléfono de…?" | Responde que no está, sin usar herramientas |
 
@@ -97,7 +98,7 @@ La consigna pide un agente que decida ante preguntas **o eventos**. El agente sa
 | `comparar_avisos` | Lectura | Modelo T08 de E3, entrenado con los 314 pares etiquetados |
 | `ingresar_avisos_nuevos` | Automática y reversible | Ingresa el lote de un día: los 100 pares de mayor puntaje de Gold, puntuados con T08; retiene los de 0,73 o más |
 | `consultar_revision_duplicados` | Lectura | Cómo quedó un lote o un aviso retenido, con el nivel de su inmobiliaria |
-| `crear_tarea_revision` | Acción sin consecuencias externas | Queda `ejecutada` |
+| `crear_tarea_revision` | Acción sin consecuencias externas | Queda `ejecutada` (abierta) hasta que una persona la marca como `hecha` |
 | `proponer_alerta_sancion` | **Acción con consecuencias** | Queda `pendiente_aprobacion` |
 
 ### Matriz de criterios: qué hacer con cada inmobiliaria
@@ -120,7 +121,31 @@ No hay una política de publicación real, así que no se usa RAG ni se inventa 
 
 Hasta acá, detectar un posible duplicado no tenía consecuencia: el modelo de E3 daba una probabilidad y el agente creaba una tarea, pero el resultado de la revisión no volvía al sistema. Ahora el circuito se cierra.
 
-**Simulación del ingreso.** Los avisos publicados en una fecha se tratan como un **lote que acaba de llegar y todavía no se publicó**. No se inventan avisos: Gold ya tiene calculados sus pares candidatos contra el catálogo, así que el lote se selecciona de lo que ya existe. Siempre da lo mismo para la misma fecha.
+Los avisos entran por dos caminos que comparten umbrales, cola de revisión y decisiones: **un CSV cargado en la página** (abajo) y **el lote de un día**, que usan el agente y la evaluación.
+
+### Ingreso de avisos por CSV
+
+En la página se sube un archivo o se pega su texto ([`carga_csv.py`](../../src/e5/carga_csv.py)). La primera línea tiene los nombres de las columnas; son obligatorias `codigo`, `operacion`, `tipo_propiedad`, `provincia` y `titulo`. Acepta comas o punto y coma, hasta 30 avisos, y explica qué está mal si el archivo no sirve.
+
+1. Se arma una **copia temporal y chica de Gold** con los avisos nuevos y los que hacen falta para compararlos.
+2. Sobre esa copia se buscan pares con las **reglas y el puntaje de E1** y se puntúan con el **modelo T08**, el mismo de siempre. Se comprobó con 40 pares existentes que la copia chica da las mismas probabilidades que Gold completo.
+3. Los pares entran a la misma cola de revisión. Cargar dos veces el mismo texto no repite nada.
+
+Hay tres ejemplos en [`ejemplos/`](ejemplos/), cada uno basado en un aviso real del catálogo y con tres avisos nuevos: una **copia exacta** (alto), una **versión dudosa** con la misma dirección, precio cambiado y descripción reescrita (medio) y **otra propiedad de la misma cuadra** (bajo). Los textos modificados son inventados. Resultados del 29/11/2026:
+
+| Ejemplo | Basado en | Alto: queda retenido | Medio: se publica, en revisión | Bajo: se publica |
+|---|---|---|---|---|
+| [`ingreso_1.csv`](ejemplos/ingreso_1.csv) | Casa en Caballito | 100 % | 62 % | 3 % |
+| [`ingreso_2.csv`](ejemplos/ingreso_2.csv) | PH en Almagro | 100 % | 62 % | 0 % |
+| [`ingreso_3.csv`](ejemplos/ingreso_3.csv) | Casa en Villa Real | 100 % | 69 % | 6 % |
+
+Se ajustaron a mano hasta que cayeran en las tres zonas: sirven para mostrar cómo funciona, no para medir el modelo (eso se hizo en E3).
+
+**Límites:** los avisos se fechan el 31/07/2026 (último día de los datos); se comparan con los avisos activos de Gold, no entre sí ni con cargas anteriores; solo con los de la misma operación, tipo y zona (escrita como en el catálogo), con superficie, ambientes y ubicación cercanos; y las preguntas sobre los datos no los cuentan, porque no entran a Gold. Las probabilidades se calculan con la carga completa: otros avisos de la misma zona en el mismo archivo pueden cambiarlas un poco.
+
+### Lote de un día
+
+Los avisos publicados en una fecha se tratan como un **lote que acaba de llegar y todavía no se publicó**. No se inventan avisos: Gold ya tiene calculados sus pares candidatos contra el catálogo, así que el lote se selecciona de lo que ya existe. Siempre da lo mismo para la misma fecha.
 
 **Qué decide el código** ([`duplicados.py`](../../src/e5/duplicados.py)), con los umbrales de E3:
 
@@ -155,6 +180,7 @@ En Bronze, Silver y Gold no se escribe nada. El estado va en archivos chicos de 
 | `ingresos.csv` | Un renglón por lote ingresado, con cuántos avisos se retuvieron y cuántos se publicaron |
 | `cola_duplicados.csv` | Los pares que entraron a revisión, con la probabilidad y la zona |
 | `decisiones_duplicados.csv` | Las decisiones de las personas. Solo se agregan renglones, nunca se pisan |
+| `avisos_cargados.csv` | Los avisos que entraron por CSV, con su resultado: no están en Gold |
 
 El estado de cada aviso (retenido, duplicado o publicado) se calcula de la cola y las decisiones: no se guarda aparte.
 
@@ -263,6 +289,7 @@ Con los planes gratis, el costo fue 0. La evaluación completa usa unos 73.000 t
 | [`src/e5/herramientas.py`](../../src/e5/herramientas.py) | Herramientas, criterio de evidencia y límites de las acciones |
 | [`src/e5/acciones.py`](../../src/e5/acciones.py) | Registro de acciones simuladas y aprobación humana |
 | [`src/e5/duplicados.py`](../../src/e5/duplicados.py) | Ingreso simulado de avisos, retención de posibles duplicados y decisiones de las personas |
+| [`src/e5/carga_csv.py`](../../src/e5/carga_csv.py) | Ingreso de avisos desde un CSV: validación, copia chica de Gold y puntaje |
 | [`src/e5/criterios.py`](../../src/e5/criterios.py) | Matriz de criterios C0 a C4 (los valores están en `criterios.json`) |
 | [`src/e5/modelo_pares.py`](../../src/e5/modelo_pares.py) | Entrena y guarda el modelo T08 de E3 y puntúa pares |
 | [`src/e5/llm_herramientas.py`](../../src/e5/llm_herramientas.py) | Cliente con *function calling*: Gemini y Groq, reintentos y caché |

@@ -42,7 +42,7 @@ class Ruta:
 
 def elegir(disparador: Disparador) -> Ruta:
     """Decide el camino. Es determinista: el mismo pedido va siempre por el mismo lado."""
-    if disparador.tipo in ("cierre_mes", "avisos_nuevos"):
+    if disparador.tipo in ("cierre_mes", "avisos_nuevos", "avisos_csv"):
         return Ruta("reglas", "es un evento con pasos fijos")
     texto = _sin_tildes(disparador.texto.lower()).strip().lstrip("¿¡ ")
     if _PIDE_ACCION.search(texto):

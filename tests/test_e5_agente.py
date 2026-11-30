@@ -11,8 +11,9 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 
-from src.e5 import acciones, duplicados, trazas
+from src.e5 import acciones, carga_csv, duplicados, motivos, trazas
 from src.e5 import herramientas as H
+from src.gold.blocking import build_pares_candidatos
 from src.e5.agente import Agente, Disparador
 from src.e5.enrutador import EnrutadorAutomatico, elegir
 from src.e5.evaluar import calificar, cargar_casos
@@ -96,6 +97,27 @@ class AccionesTests(BaseE5):
         t = acciones.registrar("tarea_revision", "t", ruta=self.ruta)
         with self.assertRaises(ValueError):
             acciones.resolver(t["id"], aprobar=True, ruta=self.ruta)
+
+    def test_marcar_tarea_como_hecha_y_reabrirla(self):
+        t = acciones.registrar("tarea_revision", "t", ruta=self.ruta)
+        acciones.registrar("tarea_revision", "otra", ruta=self.ruta)
+        hecha = acciones.marcar_tarea(t["id"], True, comentario="revisada", ruta=self.ruta)
+        self.assertEqual((hecha["estado"], hecha["resuelta_por"]), ("hecha", "persona del área"))
+        r = acciones.resumen(self.ruta)
+        self.assertEqual((r["tareas"], r["tareas_abiertas"]), (2, 1))
+        with self.assertRaises(ValueError):  # ya estaba hecha
+            acciones.marcar_tarea(t["id"], True, ruta=self.ruta)
+        abierta = acciones.marcar_tarea(t["id"], False, ruta=self.ruta)
+        self.assertEqual((abierta["estado"], abierta["resuelta_por"], abierta["comentario"]),
+                         ("ejecutada", "", "revisada"))
+        self.assertEqual(acciones.resumen(self.ruta)["tareas_abiertas"], 2)
+
+    def test_solo_las_tareas_se_marcan_como_hechas(self):
+        a = acciones.registrar("alerta_sancion", "a", ruta=self.ruta)
+        with self.assertRaises(ValueError):
+            acciones.marcar_tarea(a["id"], True, ruta=self.ruta)
+        with self.assertRaises(KeyError):
+            acciones.marcar_tarea("99", True, ruta=self.ruta)
 
     def test_tipo_desconocido(self):
         with self.assertRaises(ValueError):
@@ -412,6 +434,154 @@ class RevisionDeDuplicadosTests(BaseE5):
         caso = {"herramientas_aceptadas": ["ninguna"], "alertas": [], "tareas": None}
         self.assertTrue(calificar({**caso, "retenidos": ["FD-0000002"]}, res, self.dup)["correcto"])
         self.assertFalse(calificar({**caso, "no_retenidos": ["FD-0000002"]}, res, self.dup)["correcto"])
+
+
+class MotivosDelModeloTests(unittest.TestCase):
+    VALORES = {"misma_inmobiliaria": 1, "distancia_metros": 55.6, "ratio_dif_precio": 0.0385,
+               "dif_dormitorios": float("nan"), "tipo_propiedad": "casa"}
+
+    def test_agrupa_por_tema_y_ordena_por_peso(self):
+        r = motivos.resumir({"misma_inmobiliaria": 2.3, "ratio_dif_precio": 0.7, "distancia_metros": -1.4,
+                             "distancia_cero": 0.3, "tipo_propiedad_casa": 0.1}, self.VALORES)
+        self.assertEqual(r["sube"], [["es la misma inmobiliaria", 3], ["precios con 4% de diferencia", 1]])
+        self.assertEqual(r["baja"], [["están a 56 m", 2]])   # se suman los dos aportes de la ubicación
+
+    def test_lo_que_no_tiene_datos_no_es_un_motivo(self):
+        r = motivos.resumir({"dif_dormitorios_na": 2.0, "txt_n_coinciden": -2.0, "dif_dormitorios": 1.9,
+                             "misma_inmobiliaria": 0.4},
+                            {**self.VALORES, "txt_n_coinciden": 0, "txt_n_difieren": 0})
+        self.assertEqual(r, {"sube": [["es la misma inmobiliaria", 1]], "baja": []})
+
+    def test_la_fuente_no_se_muestra_como_motivo(self):
+        r = motivos.resumir({"es_cruce_interfuente": -1.0, "par_fuentes_catalogo+feed": -1.0,
+                             "misma_inmobiliaria": -0.4}, {**self.VALORES, "misma_inmobiliaria": 0})
+        self.assertEqual(r, {"sube": [], "baja": [["son inmobiliarias distintas", 1]]})
+        antes = {"sube": [], "baja": [["de qué fuente viene cada aviso", 1]]}
+        self.assertEqual(motivos.para_mostrar(antes), {"sube": [], "baja": []})
+
+    def test_los_titulos_no_se_muestran_como_motivo(self):
+        r = motivos.resumir({"sim_titulo_tfidf": -1.0, "similitud_titulo_jaccard": 0.1},
+                            {**self.VALORES, "similitud_titulo_jaccard": 0.8})
+        self.assertEqual(r, {"sube": [], "baja": []})
+        antes = {"sube": [["títulos iguales", 2]], "baja": [["títulos parecidos", 1]]}
+        self.assertEqual(motivos.para_mostrar(antes), {"sube": [], "baja": []})
+
+    def test_solo_se_muestra_lo_que_se_puede_comprobar_en_las_fichas(self):
+        r = motivos.resumir({"tipo_propiedad_otras": -2.0, "inm_republ_previas_max": 1.0, "zona_densidad_bloque": 1.0,
+                             "desc_repeticiones_max": 1.0, "precio_log": 1.0, "misma_inmobiliaria": 0.9},
+                            {**self.VALORES, "desc_repeticiones_max": 1, "tipo_propiedad": "ph"})
+        self.assertEqual(r, {"sube": [["es la misma inmobiliaria", 2]], "baja": []})
+        antes = {"sube": [["la descripción casi no se repite en otros avisos", 1]],
+                 "baja": [["tipo de propiedad: ph", 2], ["descripciones distintas", 3]]}
+        self.assertEqual(motivos.para_mostrar(antes), {"sube": [], "baja": [["descripciones distintas", "−−−"]]})
+
+    def test_se_muestran_con_signos_tambien_los_guardados_antes(self):
+        antes = {"sube": [["misma superficie", "mucho"], ["que falten datos para comparar (dormitorios)", "mucho"]],
+                 "baja": [["el texto no trae datos para comparar (piso, ambientes…)", "un poco"], ["están a 56 m", 2]]}
+        self.assertEqual(motivos.para_mostrar(antes),
+                         {"sube": [["misma superficie", "+++"]], "baja": [["están a 56 m", "−−"]]})
+        self.assertEqual(motivos.para_mostrar({}), {})
+
+    def test_los_motivos_se_guardan_con_el_par(self):
+        prob = pd.Series([0.9], index=["P1"])
+        self.assertEqual(duplicados.motivo_de(prob, "P1"), "")
+        prob.attrs["motivos"] = {"P1": {"sube": [["es la misma inmobiliaria", "mucho"]], "baja": []}}
+        self.assertEqual(json.loads(duplicados.motivo_de(prob, "P1"))["sube"][0][1], "mucho")
+
+
+ENCABEZADO = "codigo,operacion,tipo_propiedad,provincia,barrio,precio_usd,superficie_total_m2,ambientes,titulo"
+CSV_DOS = (ENCABEZADO + ",id_inmobiliaria\n"
+           "NUEVO-1,venta,casa,Capital Federal,Centro,100000,80,3,casa en venta en centro,INM-1\n"
+           "NUEVO-2,venta,casa,Capital Federal,Otro Barrio,100000,80,3,casa en venta lejos,\n")
+
+
+def gold_minima(carpeta: Path) -> Path:
+    """Un solo aviso activo (una casa en el barrio Centro), con los archivos que la carga necesita."""
+    carpeta.mkdir(parents=True, exist_ok=True)
+    con = duckdb.connect()
+    salida = (carpeta / "avisos_unificados.parquet").as_posix()
+    con.execute(f"""COPY (
+        WITH base AS (SELECT 'g1' AS surrogate_aviso_id, '555000' AS id_origen, 'catalogo' AS fuente_origen,
+            'INM-2' AS id_inmobiliaria, NULL::VARCHAR AS razon_social_inmobiliaria, NULL::VARCHAR AS plan_inmobiliaria,
+            'casa' AS tipo_propiedad, 'venta' AS tipo_operacion, 100000.0 AS precio_usd_normalizado,
+            80.0 AS superficie_total_m2, NULL::DOUBLE AS superficie_cubierta_m2, 3::BIGINT AS ambientes,
+            NULL::BIGINT AS dormitorios, NULL::DOUBLE AS latitud, NULL::DOUBLE AS longitud,
+            'Capital Federal' AS provincia_norm, NULL::VARCHAR AS localidad_norm, 'Centro' AS barrio_norm,
+            NULL::VARCHAR AS direccion_limpia, 'casa en venta en centro' AS titulo_limpio,
+            NULL::VARCHAR AS descripcion_limpia, DATE '2026-05-01' AS fecha_alta, NULL::DATE AS fecha_baja,
+            TRUE AS es_activo, 'g' AS id_grupo_propiedad, TRUE AS propiedad_canonica_flag,
+            'no_unificar' AS zona_decision)
+        SELECT *, {carga_csv._BLOQUE} AS id_bloque_espacial FROM base) TO '{salida}' (FORMAT PARQUET)""")
+    build_pares_candidatos(con, carpeta)
+    con.execute(f"COPY (SELECT 1 AS x) TO '{(carpeta / 'eventos_republicacion.parquet').as_posix()}' (FORMAT PARQUET)")
+    con.close()
+    return carpeta
+
+
+class CargaCsvTests(BaseE5):
+    def setUp(self):
+        super().setUp()
+        self.ctx.gold = gold_minima(Path(self.tmp.name) / "gold")
+        self.ctx.puntuar = lambda ids, gold=None: pd.Series([0.9] * len(ids), index=ids)
+
+    def cargar(self, texto=CSV_DOS):
+        self.ctx.csv = texto
+        return H.ingresar_csv(self.ctx)
+
+    def test_leer_acepta_punto_y_coma_y_separador_de_miles(self):
+        texto = "codigo;operacion;tipo_propiedad;provincia;precio_usd;titulo\nA;Venta;CASA;Salta;78.400;Casa  Linda\n"
+        fila = carga_csv.leer_csv(texto)[0]
+        self.assertEqual((fila["operacion"], fila["tipo_propiedad"], fila["precio_usd"], fila["titulo"]),
+                         ("venta", "casa", 78400.0, "casa linda"))
+
+    def test_leer_explica_los_problemas(self):
+        casos = {"": "vacío", "codigo,titulo\nA,x\n": "Faltan columnas",
+                 ENCABEZADO + "\nA,permuta,casa,Salta,,mil,80,3,x\n": "'operacion' tiene que ser",
+                 ENCABEZADO + "\nA,venta,casa,Salta,,mil,80,3,x\n": "'precio_usd' tiene que ser un número",
+                 ENCABEZADO + "\nA,venta,casa,Salta,,1,80,3,x\nA,venta,casa,Salta,,1,80,3,x\n": "repetido",
+                 ENCABEZADO + "\nA,venta,casa,Salta,,1,80,3,\n": "falta 'titulo'"}
+        for texto, esperado in casos.items():
+            with self.assertRaisesRegex(ValueError, esperado):
+                carga_csv.leer_csv(texto)
+
+    def test_ingresar_retiene_y_guarda_la_ficha(self):
+        r = self.cargar()
+        self.assertEqual((r["avisos_del_lote"], r["retenidos"], r["publicados"]), (2, 1, 1))
+        resultados = {d["aviso_nuevo"]: (d["resultado"], d["parecido_a"]) for d in r["detalle"]}
+        self.assertEqual(resultados["NUEVO-1"], ("Retenido", "555000"))
+        self.assertEqual(resultados["NUEVO-2"], ("Publicado: no hay avisos comparables", ""))
+        cola = duplicados.cola(self.dup)
+        self.assertEqual((cola.iloc[0]["aviso_nuevo"], cola.iloc[0]["aviso_catalogo"], cola.iloc[0]["zona"]),
+                         ("NUEVO-1", "555000", "retener"))
+        ficha = duplicados.fichas_cargadas(self.dup)[cola.iloc[0]["id_aviso_nuevo"]]
+        self.assertEqual((ficha["codigo"], ficha["precio_usd"], ficha["dormitorios"]), ("NUEVO-1", 100000.0, None))
+        duplicados.limpiar(self.dup)
+        self.assertEqual(len(duplicados.avisos_cargados(self.dup)), 0)
+
+    def test_no_repite_ni_pisa_codigos(self):
+        lote = self.cargar()["fecha"]
+        otra_vez = self.cargar()
+        self.assertEqual((otra_vez["ya_ingresado"], otra_vez["fecha"]), (True, lote))
+        self.assertEqual(len(duplicados.cola(self.dup)), 1)
+        self.assertIn("ya existen", self.cargar(CSV_DOS.replace("80,3,casa en venta lejos", "90,3,otra"))["error"])
+        self.assertIn("ya existen", self.cargar(ENCABEZADO + "\nFD-0000001,venta,casa,Salta,,1,80,3,x\n")["error"])
+        self.assertIn("No existe la inmobiliaria", self.cargar(CSV_DOS.replace("NUEVO", "OTRO")
+                                                               .replace("INM-1", "INM-999"))["error"])
+
+    def test_el_agente_no_puede_cargar_archivos(self):
+        self.ctx.csv, self.ctx.motor = CSV_DOS, "agente"
+        self.assertIn("desconocida", H.ejecutar(self.ctx, "ingresar_csv", {})["error"])
+        self.assertEqual(len(duplicados.ingresos(self.dup)), 0)
+
+    def test_las_reglas_cargan_y_crean_la_tarea(self):
+        disparador = Disparador("avisos_csv", texto=CSV_DOS)
+        self.assertEqual(elegir(disparador).sistema, "reglas")
+        r = EnrutadorReglas(self.ctx).ejecutar(disparador)
+        self.assertEqual(r.herramientas, ["ingresar_csv", "crear_tarea_revision"])
+        self.assertEqual([a["tipo"] for a in r.acciones], ["tarea_revision"])
+        self.assertNotIn("casa en venta", json.dumps(r.pasos[0].argumentos))   # el archivo no va a la traza
+        malo = EnrutadorReglas(self.ctx).ejecutar(Disparador("avisos_csv", texto="hola"))
+        self.assertIn("Faltan columnas", malo.error)
 
 
 class ClienteTests(unittest.TestCase):

@@ -2,7 +2,8 @@
 
 Hay tres tipos:
 - `tarea_revision`: una tarea para que el equipo revise avisos o una inmobiliaria. No tiene consecuencias
-  fuera del área, así que se registra como `ejecutada`.
+  fuera del área, así que se registra como `ejecutada` (la página la muestra como "Abierta") hasta que una persona
+  la marca como `hecha`. Se puede reabrir.
 - `alerta_sancion`: una alerta de posible sanción a una inmobiliaria. Tiene consecuencias, así que queda
   `pendiente_aprobacion` hasta que una persona la aprueba o la rechaza.
 - `notificacion_descargo`: cuando una persona aprueba una alerta, se notifica a la inmobiliaria y se abre el plazo
@@ -90,6 +91,28 @@ def resolver(id_accion: str, aprobar: bool, persona: str = "persona del área", 
     return resuelta
 
 
+def marcar_tarea(id_accion: str, hecha: bool, persona: str = "persona del área", comentario: str = "",
+                 ruta: Optional[Path] = None) -> Dict[str, str]:
+    """Marca una tarea como hecha o la reabre. Solo lo hace una persona: el agente no tiene esta herramienta."""
+    df = listar(ruta)
+    fila = df.index[df["id"] == str(id_accion)]
+    if not len(fila):
+        raise KeyError(f"No existe la acción {id_accion}")
+    i = fila[0]
+    if df.at[i, "tipo"] != "tarea_revision":
+        raise ValueError(f"La acción {id_accion} no es una tarea de revisión")
+    esperado = "ejecutada" if hecha else "hecha"
+    if df.at[i, "estado"] != esperado:
+        raise ValueError(f"La tarea {id_accion} no se puede cambiar (estado: {df.at[i, 'estado']})")
+    if hecha:
+        df.loc[i, ["estado", "resuelta_por", "fecha_resolucion", "comentario"]] = ["hecha", persona, _ahora(),
+                                                                                   comentario]
+    else:  # reabrir: vuelve a quedar sin resolver; el comentario se conserva
+        df.loc[i, ["estado", "resuelta_por", "fecha_resolucion"]] = ["ejecutada", "", ""]
+    _guardar(df, ruta)
+    return df.loc[i].to_dict()
+
+
 def pendientes(ruta: Optional[Path] = None) -> pd.DataFrame:
     df = listar(ruta)
     return df[df["estado"] == "pendiente_aprobacion"]
@@ -127,6 +150,7 @@ def resumen(ruta: Optional[Path] = None) -> Dict[str, int]:
         "alertas_aprobadas": int(((df["tipo"] == "alerta_sancion") & (df["estado"] == "aprobada")).sum()),
         "alertas_rechazadas": int(((df["tipo"] == "alerta_sancion") & (df["estado"] == "rechazada")).sum()),
         "tareas": int((df["tipo"] == "tarea_revision").sum()),
+        "tareas_abiertas": int(((df["tipo"] == "tarea_revision") & (df["estado"] == "ejecutada")).sum()),
         "notificaciones": int((df["tipo"] == "notificacion_descargo").sum()),
     }
 

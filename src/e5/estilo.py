@@ -6,7 +6,7 @@ Todo texto que venga de los datos o del modelo pasa por `esc` antes de entrar al
 from __future__ import annotations
 
 import html
-from typing import Any, Iterable, Tuple
+from typing import Any, Dict, Iterable, Tuple
 
 import streamlit as st
 
@@ -18,6 +18,22 @@ CSS = """
 [data-testid="stApp"] { background: radial-gradient(1100px 560px at 82% -8%, #ffffff 0%, rgba(255,255,255,0) 62%), var(--fondo); }
 header[data-testid="stHeader"] { background: transparent; }
 [data-testid="stMainBlockContainer"] { max-width: 1240px; padding: 2.4rem 2rem 4rem; }
+
+/* indicador de carga: visible mientras la página está ejecutando algo (marca `data-test-script-state` que pone
+   Streamlit); aparece con una demora para no parpadear en lo instantáneo */
+@keyframes girar { to { transform:rotate(360deg); } }
+@keyframes aparecer { to { opacity:1; } }
+[data-testid="stApp"]:is([data-test-script-state="running"], [data-test-script-state="rerunRequested"])::after {
+  content:"Cargando…"; position:fixed; bottom:28px; left:calc(50% - 85px); width:170px; box-sizing:border-box;
+  padding:13px 0 13px 26px; text-align:center; font-size:.9rem; font-weight:600; line-height:1.4; color:#fff;
+  background:var(--tinta); border-radius:999px; box-shadow:0 14px 30px -10px rgba(20,20,20,.55);
+  z-index:1000000; pointer-events:none; opacity:0; animation:aparecer .2s ease .7s forwards; }
+[data-testid="stApp"]:is([data-test-script-state="running"], [data-test-script-state="rerunRequested"])::before {
+  content:""; position:fixed; bottom:42px; left:calc(50% - 56px); width:18px; height:18px; box-sizing:border-box;
+  border-radius:50%; border:2px solid rgba(255,255,255,.3); border-top-color:#fff; z-index:1000001;
+  pointer-events:none; opacity:0; animation:aparecer .2s ease .7s forwards, girar .8s linear infinite; }
+/* con la pantalla de carga inicial a la vista alcanza con su animación */
+[data-testid="stApp"]:has(.pantalla-carga)::before, [data-testid="stApp"]:has(.pantalla-carga)::after { content:none; }
 
 /* marca */
 .marca { display:flex; align-items:center; gap:12px; margin-bottom:6px; }
@@ -35,10 +51,9 @@ header[data-testid="stHeader"] { background: transparent; }
 [data-testid="stTabs"] [role="tab"][aria-selected="true"] * { color:#fff; }
 [data-testid="stTabs"] [data-baseweb="tab-highlight"], [data-testid="stTabs"] [data-baseweb="tab-border"],
 [data-testid="stTabs"] [role="tablist"]::after, [data-testid="stTabs"] .react-aria-SelectionIndicator { display:none; }
-/* pantalla ancha: las píldoras suben a la fila de la marca (centro con centro); a la derecha si no entran centradas */
-@media (min-width:960px) { [data-testid="stTabs"] { margin-top:-48px; }
+/* pantalla ancha: las píldoras suben a la fila de la marca (centro con centro), alineadas a la derecha */
+@media (min-width:1100px) { [data-testid="stTabs"] { margin-top:-48px; }
   [data-testid="stTabs"] [role="tablist"] { justify-content:flex-end; } }
-@media (min-width:1240px) { [data-testid="stTabs"] [role="tablist"] { justify-content:center; } }
 
 /* saludo y cifra grande */
 [data-testid="stHorizontalBlock"]:has(.saludo) { margin:36px 0 28px; }
@@ -80,7 +95,8 @@ header[data-testid="stHeader"] { background: transparent; }
 @media (max-width:640px) { .mosaico { grid-template-columns:1fr; } }
 
 /* paneles blancos */
-.st-key-panel, [class*="st-key-corrida"], [class*="st-key-pendiente"] { background:#fff; border-radius:30px !important;
+.st-key-panel, [class*="st-key-corrida"], [class*="st-key-pendiente"], [class*="st-key-tarea"] { background:#fff;
+  border-radius:30px !important;
   border-color:transparent !important; padding:22px 26px !important; box-shadow:0 18px 40px -30px rgba(20,20,20,.35); }
 .st-key-panel { margin-top:32px; }
 [class*="st-key-paso"] { background:#fafaf8; border-radius:20px !important; }
@@ -92,8 +108,8 @@ header[data-testid="stHeader"] { background: transparent; }
 .insignia { display:inline-block; padding:4px 12px; border-radius:999px; font-size:.74rem; font-weight:600; margin-right:8px;
   border:1px solid var(--borde); background:#fff; color:var(--tinta); vertical-align:middle; }
 .insignia.oscura { background:var(--tinta); border-color:var(--tinta); color:#fff; }
-.insignia.pendiente_aprobacion { background:#fdf0da; border-color:#f2d59f; color:#835300; }
-.insignia.aprobada, .insignia.ejecutada { background:#e9f3da; border-color:#c8dea3; color:#3d5c11; }
+.insignia.pendiente_aprobacion, .insignia.abierta { background:#fdf0da; border-color:#f2d59f; color:#835300; }
+.insignia.aprobada, .insignia.ejecutada, .insignia.hecha { background:#e9f3da; border-color:#c8dea3; color:#3d5c11; }
 .insignia.rechazada { background:#fbe5e1; border-color:#f0c0b8; color:#8f2a1d; }
 .meta { color:var(--gris-claro); font-size:.78rem; }
 .pregunta { font-size:1.2rem; font-weight:500; letter-spacing:-.01em; margin:8px 0 2px; color:var(--tinta); }
@@ -103,6 +119,22 @@ header[data-testid="stHeader"] { background: transparent; }
   margin-bottom:10px; background:#fff; }
 .accion .aro { width:40px; height:40px; flex:none; border-radius:50%; border:1px solid var(--borde); display:grid; place-items:center; }
 .accion .detalle { color:var(--gris); font-size:.84rem; margin-top:4px; }
+
+/* por qué el modelo dio esa probabilidad */
+.motivos { display:flex; flex-direction:column; gap:16px; margin:14px 0 18px; font-size:.9rem; line-height:1.6;
+  color:var(--tinta); }
+.motivos .linea { display:flex; align-items:flex-start; gap:6px; }
+.motivos .insignia { flex:none; min-width:86px; text-align:center; }
+.motivos .peso { color:var(--tinta); font-weight:700; letter-spacing:.06em; margin-left:2px; }
+
+/* tarjeta de cada par en Revisar duplicados: más aire entre una cosa y la siguiente */
+[class*="st-key-par"] { gap:1.75rem; padding:30px 28px !important; margin-bottom:14px; }
+[class*="st-key-par"] [data-testid="stColumn"] [data-testid="stVerticalBlock"] { gap:1.4rem; }
+[class*="st-key-par"] .medidor { margin:6px 0 22px; }
+[class*="st-key-par"] .medidor .pista { margin-top:34px; }
+[class*="st-key-par"] .datos { gap:14px; margin:6px 0; }
+.cabecera-aviso { line-height:2.4; }
+.titulo-aviso { margin-top:18px; line-height:1.6; font-weight:500; }
 
 /* datos sueltos y medidor */
 .datos { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin:8px 0 12px; }
@@ -141,6 +173,26 @@ _TRAZOS = {
 }
 
 
+# Se dibuja antes que la hoja de estilos, así que trae los suyos. Solo se ve mientras la página está ejecutando:
+# si algo falla a mitad de camino, desaparece y deja ver el error.
+PANTALLA_CARGA = """
+<style>
+@keyframes girar { to { transform:rotate(360deg); } }
+.pantalla-carga { position:fixed; inset:0; z-index:999999; display:none; flex-direction:column; align-items:center;
+  justify-content:center; gap:20px; background:#f3f3f1; color:#151515; font-weight:600; }
+[data-testid="stApp"]:is([data-test-script-state="running"], [data-test-script-state="rerunRequested"])
+  .pantalla-carga { display:flex; }
+.pantalla-carga i { width:48px; height:48px; border-radius:50%; border:3px solid #e4e4df; border-top-color:#151515;
+  animation:girar .8s linear infinite; }
+</style>
+<div class="pantalla-carga" role="status"><i></i><span>Cargando el agente de catálogo…</span></div>
+"""
+
+
+def pantalla_de_carga(contenedor) -> None:
+    contenedor.markdown(PANTALLA_CARGA, unsafe_allow_html=True)
+
+
 def aplicar() -> None:
     st.markdown(CSS, unsafe_allow_html=True)
 
@@ -162,6 +214,14 @@ def pintar(fragmento: str) -> None:
 def marca(nombre: str, detalle: str) -> str:
     return (f'<div class="marca"><div class="logo">{icono("casa")}</div>'
             f'<div><b>{esc(nombre)}</b><span>{esc(detalle)}</span></div></div>')
+
+
+def contadores(por_pestana: Dict[int, int]) -> str:
+    """Número entre paréntesis después del nombre de cada pestaña ({posición desde 1: cantidad})."""
+    reglas = "".join(f'[data-testid="stTabs"] [role="tab"]:nth-of-type({int(p)})::after '
+                     f'{{ content:"({int(n)})"; margin-left:.35em; font-size:.875rem; }}'
+                     for p, n in por_pestana.items())
+    return f"<style>{reglas}</style>"
 
 
 def insignia(texto: str, clase: str = "") -> str:
@@ -196,6 +256,20 @@ def mosaico(tarjetas: Iterable[str]) -> str:
 def datos(items: Iterable[Tuple[str, Any]]) -> str:
     partes = "".join(f'<div class="dato"><span>{esc(t)}</span><strong>{esc(v)}</strong></div>' for t, v in items)
     return f'<div class="datos">{partes}</div>'
+
+
+def motivos(probabilidad: float, por_que: Dict[str, Any]) -> str:
+    """Por qué el modelo dio esa probabilidad: qué la sube y qué la baja, de lo que más pesa a lo que menos."""
+    if not por_que:
+        return ('<div class="motivos"><span class="meta">Este par se guardó sin los motivos del modelo: volvé a '
+                'cargarlo para verlos.</span></div>')
+    lineas = ""
+    for lado, titulo, clase in (("sube", "▲ La sube", "hecha"), ("baja", "▼ La baja", "rechazada")):
+        partes = " · ".join(f'{esc(texto)} <span class="peso">{esc(signos)}</span>'
+                            for texto, signos in por_que.get(lado, []))
+        if partes:
+            lineas += f'<div class="linea"><span class="insignia {clase}">{titulo}</span><div>{partes}</div></div>'
+    return f'<div class="motivos"><b>Por qué el modelo le da {probabilidad:.0%}</b>{lineas}</div>'
 
 
 def medidor(valor: float, leyenda: str, zonas: Iterable[Tuple[float, str, str]]) -> str:

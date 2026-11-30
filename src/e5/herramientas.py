@@ -40,6 +40,8 @@ class Contexto:
     motor: str = "agente"                                         # quién decide: queda registrado en cada acción
     ruta_acciones: Any = None
     carpeta_duplicados: Any = None                                # lotes, cola y decisiones de duplicados
+    csv: str = ""                                                 # avisos que se están cargando desde la página
+    gold: Any = None                                              # carpeta Gold, si no es la del proyecto
     acciones_creadas: List[Dict[str, str]] = field(default_factory=list)
 
 
@@ -181,6 +183,17 @@ def ingresar_avisos_nuevos(ctx: Contexto, fecha: str, ejemplos: int = 5) -> Dict
     return {**r, "nota": (f"Se puntuaron con el modelo T08 los {duplicados.PARES_A_PUNTUAR} pares de mayor puntaje de "
                           "Gold del día. Retenido (>= 0,73): no se publica hasta que una persona decida en Revisar "
                           "duplicados. Entre 0,50 y 0,73: se publica y el par queda en revisión. Nada se borra.")}
+
+
+def ingresar_csv(ctx: Contexto) -> Dict[str, Any]:
+    """Ingresa los avisos del CSV cargado en la página (`ctx.csv`). El agente no tiene esta herramienta."""
+    if ctx.puntuar is None:
+        return {"error": "El modelo de duplicados no está disponible."}
+    from src.e5 import carga_csv  # import diferido: solo hace falta al cargar un archivo
+    try:
+        return carga_csv.ingresar(ctx.con, ctx.puntuar, ctx.csv, ctx.carpeta_duplicados, ctx.gold)
+    except ValueError as e:  # problemas del archivo: se muestran tal cual a quien lo cargó
+        return {"error": str(e)}
 
 
 def consultar_revision_duplicados(ctx: Contexto, fecha: str = "", aviso: str = "") -> Dict[str, Any]:
@@ -366,15 +379,18 @@ FUNCIONES: Dict[str, Callable[..., Dict[str, Any]]] = {
     "crear_tarea_revision": crear_tarea_revision,
     "proponer_alerta_sancion": proponer_alerta_sancion,
 }
+# Lo que hace la página cuando alguien carga un archivo. El agente no la tiene: ni la ve ni puede ejecutarla.
+SOLO_REGLAS: Dict[str, Callable[..., Dict[str, Any]]] = {"ingresar_csv": ingresar_csv}
 ACCIONES = {"crear_tarea_revision", "proponer_alerta_sancion"}
 
 
 def ejecutar(ctx: Contexto, nombre: str, argumentos: Dict[str, Any]) -> Dict[str, Any]:
     """Ejecuta una herramienta. Los errores vuelven como texto para que el agente pueda reaccionar."""
-    if nombre not in FUNCIONES:
+    funcion = FUNCIONES.get(nombre) or (SOLO_REGLAS.get(nombre) if ctx.motor == "reglas" else None)
+    if funcion is None:
         return {"error": f"Herramienta desconocida: {nombre}"}
     try:
-        return FUNCIONES[nombre](ctx, **argumentos)
+        return funcion(ctx, **argumentos)
     except TypeError as e:
         return {"error": f"Argumentos inválidos para {nombre}: {e}"}
     except Exception as e:  # noqa: BLE001 - el agente recibe el error y decide
