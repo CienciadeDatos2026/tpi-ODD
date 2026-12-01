@@ -1,5 +1,7 @@
 # Entrega 3 · NLP
 
+**Video explicación:** _(https://youtu.be/0OYABVLC-Yk)_
+
 **Pregunta:** ¿cuánto mejora el modelo de E2 (¿son la misma unidad física?) si además lee el título y la descripción?
 
 ## Estado
@@ -11,7 +13,6 @@
 | 12 experimentos (T00 a T11) y [bitácora](bitacora_experimentos.csv) | Ejecutado el 28/11/2026 |
 | Conclusiones, resultados negativos (T03 y T11) y análisis de errores | Escritos en el [notebook](../../notebooks/E3-nlp/05_texto.ipynb) |
 | Embeddings | Probados con un modelo local (`src/nlp/embeddings.py`): suman poco sobre E2 y nada sobre el modelo propuesto |
-| Video demo de 3 a 5 minutos | Pendiente (guion abajo) |
 
 ## Resultado
 
@@ -68,12 +69,3 @@ En muestras de 40.000 descripciones quedan teléfonos en formatos poco comunes y
 4. Tabla de experimentos: sin texto contra con texto en la misma familia (T09 y T08), y E2 (60 s).
 5. Dos resultados negativos (TF-IDF, T03; embeddings, T11) y el error de las descripciones genéricas, corregido solo en parte (60 s).
 6. Qué sigue fallando (con el umbral elegido aparte encuentra más, pero también se equivoca más) y por qué la revisión sigue siendo humana (30 s).
-
-## Uso de IA
-
-- **En qué se usó** (asistente de IA: Claude):
-  - El 28/11/2026 escribió `src/nlp/`, las pruebas, los experimentos y el notebook, los ejecutó y redactó las conclusiones.
-  - Para diseñar el ocultado, leyó fragmentos de descripciones del dataset con las cifras y los mails reemplazados; **algunos fragmentos incluían nombres de personas**.
-  - En una revisión posterior, el mismo día, reejecutó el notebook (la bitácora y las predicciones salieron iguales), reemplazó por ejemplos inventados un nombre completo y un nombre de pila que habían quedado en comentarios del código, agregó el control T09 y el umbral elegido aparte, y corrigió las conclusiones.
-  - Después, con permiso previo, instaló `fastembed`, descargó el modelo de embeddings, escribió `src/nlp/embeddings.py` y sus pruebas, agregó T10 y T11 y actualizó las conclusiones.
-  - El proyecto no llama a ningún servicio de IA cuando se ejecuta: el modelo de embeddings corre en la computadora.

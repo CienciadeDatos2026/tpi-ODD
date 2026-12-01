@@ -351,9 +351,3 @@ Con los planes gratis, el costo fue 0. La evaluación completa usa unos 313.000 
 | [`src/e5/trazas.py`](../../src/e5/trazas.py) | Registro de cada ejecución |
 | [`src/e5/evaluar.py`](../../src/e5/evaluar.py) | Evaluación del agente, las reglas y el modo automático |
 | [`tests/test_e5_agente.py`](../../tests/test_e5_agente.py) | Pruebas con un modelo de lenguaje "guionado" y una estrella mínima |
-
-## Uso de IA
-
-- **En qué se usó** (asistente de IA: Claude, 29/11/2026): diseñó y escribió `src/e5/`, las pruebas, los casos de evaluación y la página, corrió la evaluación y redactó esta guía. Las decisiones de alcance las tomó el equipo: sin RAG, página web en lugar de consola, acciones simuladas con aprobación humana y comparación contra reglas. Después, a pedido del equipo y a partir de una imagen de referencia, rediseñó la apariencia de la página y la probó con las reglas fijas y un registro de acciones temporal. También escribió el modo automático, la traza guardada, los límites a tareas repetidas y sus pruebas, y revisó el cumplimiento punto por punto contra la diapositiva de la clase.
-- **Segunda intervención** (asistente de IA: Claude, 01/12/2026): a partir de un análisis que el equipo le pasó sobre Grupo Peralta, separó la línea de calidad de datos de la de sanción, agregó la herramienta de corrección, las preguntas de ejemplo, las pruebas y los casos Q1 a Q4, volvió a correr la evaluación y actualizó la documentación y la presentación. Decidió que C1 y C4 miren solo las republicaciones y que el cierre de mes agrupe la calidad en una sola tarea.
-- **Qué verificó el equipo:** _completar_.
