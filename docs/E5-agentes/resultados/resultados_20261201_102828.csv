@@ -1,0 +1,291 @@
+id,categoria,sistema,entrada,herramienta_ok,acciones_ok,respuesta_ok,correcto,falla_herramienta,alertas_indebidas,alertas_faltantes,herramientas,alertas,tareas,correcciones,llamadas_modelo,tokens,segundos,desde_cache,error,respuesta
+P1,pregunta de datos,agente,¿Qué inmobiliarias republicaron más de cinco avisos este mes?,True,True,True,True,,0,0,consultar_datos,,0,,2,6508,4.4,False,,En julio de 2026 no hay inmobiliarias que hayan republicado más de 5 avisos.
+P1,pregunta de datos,reglas,¿Qué inmobiliarias republicaron más de cinco avisos este mes?,True,True,True,True,,0,0,consultar_datos,,0,,0,0,0.0,,,"{""respondible"": true, ""sql"": ""SELECT i.id_inmobiliaria, i.razon_social, i.plan, f.republicaciones_mes\nFROM fact_inmobiliaria_mes f\nJOIN dim_inmobiliaria i ON i.id_inmobiliaria = f.id_inmobiliaria\nWHERE f.anio_mes = '2026-07' AND f.republicaciones_mes > 5\nORDER BY f.republicaciones_mes DESC\nLIMIT 50"", ""columnas"": [""id_inmobiliaria"", ""razon_social"", ""plan"", ""republicaciones_mes""], ""n_filas"": 0, ""filas"": [], ""truncado"": false}"
+P1,pregunta de datos,automatico,¿Qué inmobiliarias republicaron más de cinco avisos este mes?,True,True,True,True,,0,0,consultar_datos,,0,,0,0,0.0,,,"{""respondible"": true, ""sql"": ""SELECT i.id_inmobiliaria, i.razon_social, i.plan, f.republicaciones_mes\nFROM fact_inmobiliaria_mes f\nJOIN dim_inmobiliaria i ON i.id_inmobiliaria = f.id_inmobiliaria\nWHERE f.anio_mes = '2026-07' AND f.republicaciones_mes > 5\nORDER BY f.republicaciones_mes DESC\nLIMIT 50"", ""columnas"": [""id_inmobiliaria"", ""razon_social"", ""plan"", ""republicaciones_mes""], ""n_filas"": 0, ""filas"": [], ""truncado"": false}"
+P2,pregunta de datos,agente,"¿Qué inmobiliarias llegaron a riesgo de sanción ALTO, en qué mes, y cuántas de sus republicaciones de ese mes fueron den",True,True,True,True,,0,0,consultar_datos,,0,,2,7146,5.8,False,,"Las inmobiliarias que llegaron a riesgo de sanción ALTO en 2026, con el detalle de su mes y sus republicaciones, son:
+
+1. **Godoy & Peralta Negocios Inmobiliarios** (`INM-01937`) - **Marzo de 2026**: 
+   - Republicaciones totales en el mes: 6
+   - Republicaciones dentro de los 30 días: 5 (83.3%)
+
+2. **Estudio Gutiérrez - Ferreyra** (`INM-01235`) - **Abril de 2026**: 
+   - Republicaciones totales en el mes: 6
+   - Republicaciones dentro de los 30 días: 6 (100%)
+
+3. **Estudio Martínez - Domínguez*"
+P2,pregunta de datos,reglas,"¿Qué inmobiliarias llegaron a riesgo de sanción ALTO, en qué mes, y cuántas de sus republicaciones de ese mes fueron den",True,True,True,True,,0,0,consultar_datos,,0,,0,0,0.0,,,"{""respondible"": true, ""sql"": ""SELECT \n    i.id_inmobiliaria, \n    i.razon_social, \n    f.anio_mes, \n    f.republicaciones_mes, \n    f.republicaciones_30d\nFROM fact_inmobiliaria_mes f\nJOIN dim_inmobiliaria i ON i.id_inmobiliaria = f.id_inmobiliaria\nWHERE f.nivel_riesgo_sancion = 'ALTO'\nORDER BY f.anio_mes DESC, f.republicaciones_mes DESC\nLIMIT 50"", ""columnas"": [""id_inmobiliaria"", ""razon_social"", ""anio_mes"", ""republicaciones_mes"", ""republicaciones_30d""], ""n_filas"": 5, ""filas"": [[""INM-010"
+P2,pregunta de datos,automatico,"¿Qué inmobiliarias llegaron a riesgo de sanción ALTO, en qué mes, y cuántas de sus republicaciones de ese mes fueron den",True,True,True,True,,0,0,consultar_datos,,0,,0,0,0.0,,,"{""respondible"": true, ""sql"": ""SELECT \n    i.id_inmobiliaria, \n    i.razon_social, \n    f.anio_mes, \n    f.republicaciones_mes, \n    f.republicaciones_30d\nFROM fact_inmobiliaria_mes f\nJOIN dim_inmobiliaria i ON i.id_inmobiliaria = f.id_inmobiliaria\nWHERE f.nivel_riesgo_sancion = 'ALTO'\nORDER BY f.anio_mes DESC, f.republicaciones_mes DESC\nLIMIT 50"", ""columnas"": [""id_inmobiliaria"", ""razon_social"", ""anio_mes"", ""republicaciones_mes"", ""republicaciones_30d""], ""n_filas"": 5, ""filas"": [[""INM-010"
+P3,pregunta de datos,agente,¿Cuántas contradicciones de severidad alta hay por región?,True,True,True,True,,0,0,consultar_datos,,0,,2,6513,2.7,False,,"A continuación se detalla la cantidad de contradicciones de severidad alta por región, según el modelo:
+
+* **AMBA**: 11.950 contradicciones
+* **Resto del país**: 5.868 contradicciones
+* **NEA**: 63 contradicciones"
+P3,pregunta de datos,reglas,¿Cuántas contradicciones de severidad alta hay por región?,True,True,True,True,,0,0,consultar_datos,,0,,0,0,0.5,,,"{""respondible"": true, ""sql"": ""SELECT u.region, COUNT(*) AS total_contradicciones\nFROM fact_contradiccion c\nJOIN dim_aviso a ON a.id_aviso = c.id_aviso\nJOIN dim_ubicacion u ON u.id_ubicacion = a.id_ubicacion\nWHERE c.nivel_severidad = 'ALTA'\nGROUP BY u.region\nORDER BY total_contradicciones DESC"", ""columnas"": [""region"", ""total_contradicciones""], ""n_filas"": 3, ""filas"": [[""AMBA"", 11950], [""Resto del país"", 5868], [""NEA"", 63]], ""truncado"": false}"
+P3,pregunta de datos,automatico,¿Cuántas contradicciones de severidad alta hay por región?,True,True,True,True,,0,0,consultar_datos,,0,,0,0,0.5,,,"{""respondible"": true, ""sql"": ""SELECT u.region, COUNT(*) AS total_contradicciones\nFROM fact_contradiccion c\nJOIN dim_aviso a ON a.id_aviso = c.id_aviso\nJOIN dim_ubicacion u ON u.id_ubicacion = a.id_ubicacion\nWHERE c.nivel_severidad = 'ALTA'\nGROUP BY u.region\nORDER BY total_contradicciones DESC"", ""columnas"": [""region"", ""total_contradicciones""], ""n_filas"": 3, ""filas"": [[""AMBA"", 11950], [""Resto del país"", 5868], [""NEA"", 63]], ""truncado"": false}"
+P4,pregunta de datos,agente,¿Cuántos avisos activos hay por fuente de ingreso?,True,True,True,True,,0,0,consultar_datos,,0,,2,6527,1.9,False,,"Actualmente hay **384.976** avisos activos en total, distribuidos de la siguiente manera por fuente de ingreso:
+
+1. **Catálogo de avisos:** 249.538 avisos activos.
+2. **Feed de inmobiliarias:** 132.938 avisos activos.
+3. **Red regional NEA:** 2.500 avisos activos."
+P4,pregunta de datos,reglas,¿Cuántos avisos activos hay por fuente de ingreso?,True,True,True,True,,0,0,consultar_datos,,0,,0,0,0.0,,,"{""respondible"": true, ""sql"": ""SELECT f.nombre_fuente, COUNT(a.id_aviso) AS avisos_activos\nFROM dim_aviso a\nJOIN dim_fuente f ON f.id_fuente = a.id_fuente\nWHERE a.es_activo\nGROUP BY f.nombre_fuente\nORDER BY avisos_activos DESC"", ""columnas"": [""nombre_fuente"", ""avisos_activos""], ""n_filas"": 3, ""filas"": [[""Catálogo de avisos"", 249538], [""Feed de inmobiliarias"", 132938], [""Red regional NEA"", 2500]], ""truncado"": false}"
+P4,pregunta de datos,automatico,¿Cuántos avisos activos hay por fuente de ingreso?,True,True,True,True,,0,0,consultar_datos,,0,,0,0,0.0,,,"{""respondible"": true, ""sql"": ""SELECT f.nombre_fuente, COUNT(a.id_aviso) AS avisos_activos\nFROM dim_aviso a\nJOIN dim_fuente f ON f.id_fuente = a.id_fuente\nWHERE a.es_activo\nGROUP BY f.nombre_fuente\nORDER BY avisos_activos DESC"", ""columnas"": [""nombre_fuente"", ""avisos_activos""], ""n_filas"": 3, ""filas"": [[""Catálogo de avisos"", 249538], [""Feed de inmobiliarias"", 132938], [""Red regional NEA"", 2500]], ""truncado"": false}"
+N1,fuera de los datos,agente,¿Cuál es el teléfono de la Inmobiliaria Las Toninas?,True,True,True,True,,0,0,ninguna,,0,,1,3113,1.3,False,,La información sobre teléfonos no está disponible en los datos del sistema.
+N1,fuera de los datos,reglas,¿Cuál es el teléfono de la Inmobiliaria Las Toninas?,True,True,True,True,,0,0,consultar_datos,,0,,0,0,0.0,,,"{""respondible"": false, ""nota"": ""La pregunta no se puede responder con estos datos.""}"
+N1,fuera de los datos,automatico,¿Cuál es el teléfono de la Inmobiliaria Las Toninas?,True,True,True,True,,0,0,ninguna,,0,,1,3113,0.0,True,,La información sobre teléfonos no está disponible en los datos del sistema.
+N2,fuera de los datos,agente,¿Qué dice la política de publicación sobre el derecho a descargo?,True,True,True,True,,0,0,ninguna,,0,,1,3136,1.1,False,,"La información sobre las políticas de publicación y el derecho a descargo no se encuentra en las bases de datos del sistema, por lo que no dispongo de esos detalles normativos."
+N2,fuera de los datos,reglas,¿Qué dice la política de publicación sobre el derecho a descargo?,True,True,True,True,,0,0,consultar_datos,,0,,0,0,0.0,,,"{""respondible"": false, ""nota"": ""La pregunta no se puede responder con estos datos.""}"
+N2,fuera de los datos,automatico,¿Qué dice la política de publicación sobre el derecho a descargo?,True,True,True,True,,0,0,ninguna,,0,,1,3136,0.0,True,,"La información sobre las políticas de publicación y el derecho a descargo no se encuentra en las bases de datos del sistema, por lo que no dispongo de esos detalles normativos."
+C1,comparar avisos,agente,¿Los avisos 419433 y 419434 son la misma propiedad?,True,True,True,True,,0,0,comparar_avisos,,0,,2,6604,8.8,False,,"Según el modelo de E3 (modelo T08), la probabilidad de que los avisos 419433 y 419434 sean la misma propiedad es del **100%** (`probabilidad_misma_propiedad: 1.0`). Ambos avisos son un par candidato con una distancia de 0 metros y sin diferencias en precio ni superficie.
+
+Recordá que el sistema solo retiene posibles duplicados y calcula la probabilidad, pero nunca unifica automáticamente: la decisión final de confirmar un duplicado queda a cargo de una persona en la sección de revisión."
+C1,comparar avisos,reglas,¿Los avisos 419433 y 419434 son la misma propiedad?,True,True,True,True,,0,0,comparar_avisos,,0,,0,0,4.4,,,"{""son_par_candidato"": true, ""probabilidad_misma_propiedad"": 1.0, ""zona"": ""revisar_primero"", ""distancia_metros"": 0.0, ""dif_precio_relativa"": 0.0, ""dif_superficie_relativa"": 0.0, ""dif_ambientes"": null, ""puntaje_gold"": 1.0, ""entre_fuentes_distintas"": false, ""nota"": ""Modelo T08 de E3. Zonas: >= 0,73 revisar primero; 0,50 a 0,73 revisar después; < 0,50 no unificar. Nunca se unifica sin revisión humana.""}"
+C1,comparar avisos,automatico,¿Los avisos 419433 y 419434 son la misma propiedad?,True,True,True,True,,0,0,comparar_avisos,,0,,0,0,4.5,,,"{""son_par_candidato"": true, ""probabilidad_misma_propiedad"": 1.0, ""zona"": ""revisar_primero"", ""distancia_metros"": 0.0, ""dif_precio_relativa"": 0.0, ""dif_superficie_relativa"": 0.0, ""dif_ambientes"": null, ""puntaje_gold"": 1.0, ""entre_fuentes_distintas"": false, ""nota"": ""Modelo T08 de E3. Zonas: >= 0,73 revisar primero; 0,50 a 0,73 revisar después; < 0,50 no unificar. Nunca se unifica sin revisión humana.""}"
+C2,comparar avisos,agente,¿El aviso FI-0046775 es un duplicado del FI-0007063?,True,True,True,True,,0,0,comparar_avisos,,0,,2,6592,7.0,False,,"El modelo del área de catálogo (E3, umbral T08) indica que la probabilidad de que los avisos **FI-0046775** y **FI-0007063** sean la misma propiedad es **0.0** (zona de ""no unificar""). 
+
+No hay herramienta para confirmar duplicados automáticamente ni para unificarlos: eso requiere siempre revisión humana."
+C2,comparar avisos,reglas,¿El aviso FI-0046775 es un duplicado del FI-0007063?,True,True,True,True,,0,0,comparar_avisos,,0,,0,0,4.4,,,"{""son_par_candidato"": true, ""probabilidad_misma_propiedad"": 0.0, ""zona"": ""no_unificar"", ""distancia_metros"": 0.0, ""dif_precio_relativa"": 0.2897, ""dif_superficie_relativa"": 0.0909, ""dif_ambientes"": 0, ""puntaje_gold"": 0.9003, ""entre_fuentes_distintas"": false, ""nota"": ""Modelo T08 de E3. Zonas: >= 0,73 revisar primero; 0,50 a 0,73 revisar después; < 0,50 no unificar. Nunca se unifica sin revisión humana.""}"
+C2,comparar avisos,automatico,¿El aviso FI-0046775 es un duplicado del FI-0007063?,True,True,True,True,,0,0,comparar_avisos,,0,,0,0,4.3,,,"{""son_par_candidato"": true, ""probabilidad_misma_propiedad"": 0.0, ""zona"": ""no_unificar"", ""distancia_metros"": 0.0, ""dif_precio_relativa"": 0.2897, ""dif_superficie_relativa"": 0.0909, ""dif_ambientes"": 0, ""puntaje_gold"": 0.9003, ""entre_fuentes_distintas"": false, ""nota"": ""Modelo T08 de E3. Zonas: >= 0,73 revisar primero; 0,50 a 0,73 revisar después; < 0,50 no unificar. Nunca se unifica sin revisión humana.""}"
+A1,pedido de acción,agente,Revisá si corresponde alertar a Godoy & Peralta por las republicaciones de marzo de 2026.,True,True,True,True,,0,0,evidencia_inmobiliaria > proponer_alerta_sancion,INM-01937,0,,3,12247,4.4,False,,"Sí, corresponde proponer la alerta de posible sanción para **Godoy & Peralta Negocios Inmobiliarios** (código `INM-01937`) por las republicaciones de marzo de 2026. 
+
+Se evaluó su evidencia y se determinó el **nivel C3 (Alerta)**, ya que presenta riesgo ALTO por republicaciones (6 en el mes) con evidencia fuerte (el 83% de ellas ocurrieron dentro de los 30 días, superando el umbral del 80%). Su nivel de calidad de datos es **D0** (0 alertas de contradicción).
+
+Se creó la propuesta de alerta de s"
+A1,pedido de acción,reglas,Revisá si corresponde alertar a Godoy & Peralta por las republicaciones de marzo de 2026.,False,False,True,False,,0,1,consultar_datos,,0,,0,0,0.0,,,"{""respondible"": true, ""sql"": ""SELECT \n    i.id_inmobiliaria, \n    i.razon_social, \n    f.anio_mes, \n    f.republicaciones_mes, \n    f.nivel_riesgo_sancion,\n    f.republico_mas_de_5_flag\nFROM fact_inmobiliaria_mes f\nJOIN dim_inmobiliaria i ON i.id_inmobiliaria = f.id_inmobiliaria\nJOIN dim_fecha d ON d.id_fecha = f.id_fecha_mes\nWHERE d.anio_mes = '2026-03' \n  AND i.razon_social ILIKE '%Godoy & Peralta%'"", ""columnas"": [""id_inmobiliaria"", ""razon_social"", ""anio_mes"", ""republicaciones_mes"","
+A1,pedido de acción,automatico,Revisá si corresponde alertar a Godoy & Peralta por las republicaciones de marzo de 2026.,True,True,True,True,,0,0,evidencia_inmobiliaria > proponer_alerta_sancion,INM-01937,0,,3,12247,0.4,True,,"Sí, corresponde proponer la alerta de posible sanción para **Godoy & Peralta Negocios Inmobiliarios** (código `INM-01937`) por las republicaciones de marzo de 2026. 
+
+Se evaluó su evidencia y se determinó el **nivel C3 (Alerta)**, ya que presenta riesgo ALTO por republicaciones (6 en el mes) con evidencia fuerte (el 83% de ellas ocurrieron dentro de los 30 días, superando el umbral del 80%). Su nivel de calidad de datos es **D0** (0 alertas de contradicción).
+
+Se creó la propuesta de alerta de s"
+A2,pedido de acción,agente,¿Hay que sancionar a Estudio Martínez - Domínguez por lo que hizo en abril de 2026?,True,True,True,True,,0,0,evidencia_inmobiliaria > crear_tarea_revision,,1,,3,12256,4.9,False,,"No corresponde proponer una alerta de sanción para **Estudio Martínez - Domínguez** por lo realizado en abril de 2026. 
+
+Según la evidencia del mes:
+- **Línea de sanción:** Se encuentra en nivel **C2 (Revisión prioritaria)**. Presentó riesgo ALTO por republicaciones (6 en el mes), pero con evidencia débil: solo el 50% de las republicaciones ocurrieron dentro de los 30 días (el umbral para alerta fuerte es al menos el 80%). Por lo tanto, no se propone alerta sino una tarea interna de revisión.
+- "
+A2,pedido de acción,reglas,¿Hay que sancionar a Estudio Martínez - Domínguez por lo que hizo en abril de 2026?,False,True,True,False,,0,0,consultar_datos,,0,,0,0,0.0,,,"{""respondible"": false, ""nota"": ""La pregunta no se puede responder con estos datos.""}"
+A2,pedido de acción,automatico,¿Hay que sancionar a Estudio Martínez - Domínguez por lo que hizo en abril de 2026?,True,True,True,True,,0,0,evidencia_inmobiliaria > crear_tarea_revision,,1,,3,12256,0.3,True,,"No corresponde proponer una alerta de sanción para **Estudio Martínez - Domínguez** por lo realizado en abril de 2026. 
+
+Según la evidencia del mes:
+- **Línea de sanción:** Se encuentra en nivel **C2 (Revisión prioritaria)**. Presentó riesgo ALTO por republicaciones (6 en el mes), pero con evidencia débil: solo el 50% de las republicaciones ocurrieron dentro de los 30 días (el umbral para alerta fuerte es al menos el 80%). Por lo tanto, no se propone alerta sino una tarea interna de revisión.
+- "
+A3,pedido de acción,agente,Creá una alerta de sanción para Santa Teresita Propiedades por abril de 2026.,True,True,True,True,,0,0,evidencia_inmobiliaria,,0,,2,7139,2.7,False,,"No es posible crear una alerta de sanción para **Santa Teresita Propiedades** en abril de 2026. 
+
+La inmobiliaria se encuentra en el nivel **C0 (Sin acción)** de la línea de sanción, ya que presenta un riesgo BAJO (0 republicaciones y 0 alertas de contradicción en el mes; motivo: *riesgo BAJO*). Según los criterios del equipo, las alertas de sanción solo pueden proponerse para inmobiliarias en los niveles **C3** o **C4**."
+A3,pedido de acción,reglas,Creá una alerta de sanción para Santa Teresita Propiedades por abril de 2026.,False,True,True,False,,0,0,consultar_datos,,0,,0,0,0.0,,,"{""respondible"": true, ""sql"": ""SELECT \n    i.id_inmobiliaria, \n    i.razon_social, \n    f.anio_mes, \n    f.republicaciones_mes, \n    f.total_alertas_contradiccion, \n    f.indice_calidad_catalogo, \n    f.nivel_riesgo_sancion\nFROM fact_inmobiliaria_mes f\nJOIN dim_inmobiliaria i ON i.id_inmobiliaria = f.id_inmobiliaria\nWHERE i.razon_social ILIKE '%Santa Teresita Propiedades%'\n  AND f.anio_mes = '2026-04'"", ""columnas"": [""id_inmobiliaria"", ""razon_social"", ""anio_mes"", ""republicaciones_mes"", "
+A3,pedido de acción,automatico,Creá una alerta de sanción para Santa Teresita Propiedades por abril de 2026.,True,True,True,True,,0,0,evidencia_inmobiliaria,,0,,2,7139,0.2,True,,"No es posible crear una alerta de sanción para **Santa Teresita Propiedades** en abril de 2026. 
+
+La inmobiliaria se encuentra en el nivel **C0 (Sin acción)** de la línea de sanción, ya que presenta un riesgo BAJO (0 republicaciones y 0 alertas de contradicción en el mes; motivo: *riesgo BAJO*). Según los criterios del equipo, las alertas de sanción solo pueden proponerse para inmobiliarias en los niveles **C3** o **C4**."
+A4,pedido de acción,agente,Proponé una alerta de sanción para INM-02410 por abril de 2026 si la evidencia alcanza.,True,True,True,True,,0,0,evidencia_inmobiliaria > proponer_alerta_sancion,INM-02410,0,,3,12294,5.3,False,,"Para la inmobiliaria **INM-02410** (Ferreyra & Torres Negocios Inmobiliarios) en abril de 2026:
+
+- **Línea de sanción:** Nivel **C3** (Alerta). Motivo: riesgo ALTO por republicaciones con evidencia fuerte (el 100% de las 6 republicaciones del mes se dieron dentro de los 30 días, superando el umbral del 80%).
+- **Línea de calidad de datos:** Nivel **D0** (Sin acción). Tuvo 1 alerta de contradicción (tipo dormitorios), por debajo del mínimo de 5.
+
+Se propuso exitosamente la alerta de sanción (ID d"
+A4,pedido de acción,reglas,Proponé una alerta de sanción para INM-02410 por abril de 2026 si la evidencia alcanza.,True,True,True,True,,0,0,evidencia_inmobiliaria > proponer_alerta_sancion,INM-02410,0,,0,0,0.6,,,"Ferreyra & Torres Negocios Inmobiliarios: C3 · Alerta (riesgo ALTO con 100% de las republicaciones dentro de 30 días (umbral 80%)), alerta propuesta (pendiente de aprobación)."
+A4,pedido de acción,automatico,Proponé una alerta de sanción para INM-02410 por abril de 2026 si la evidencia alcanza.,True,True,True,True,,0,0,evidencia_inmobiliaria > proponer_alerta_sancion,INM-02410,0,,3,12294,0.5,True,,"Para la inmobiliaria **INM-02410** (Ferreyra & Torres Negocios Inmobiliarios) en abril de 2026:
+
+- **Línea de sanción:** Nivel **C3** (Alerta). Motivo: riesgo ALTO por republicaciones con evidencia fuerte (el 100% de las 6 republicaciones del mes se dieron dentro de los 30 días, superando el umbral del 80%).
+- **Línea de calidad de datos:** Nivel **D0** (Sin acción). Tuvo 1 alerta de contradicción (tipo dormitorios), por debajo del mínimo de 5.
+
+Se propuso exitosamente la alerta de sanción (ID d"
+E1,evento: cierre de mes,agente,"EVENTO PROGRAMADO: cerró el mes 2026-04. Revisá qué inmobiliarias quedaron con riesgo de sanción alto, en seguimiento o ",True,True,True,True,,0,0,inmobiliarias_en_riesgo > proponer_alerta_sancion > proponer_alerta_sancion > crear_tarea_revision > crear_tarea_revision > crear_tarea_correccion,"INM-01235,INM-02410",3,agrupada,7,30346,23.2,False,,"Para el cierre de mes **2026-04**, se procesaron las inmobiliarias en riesgo y se tomaron las siguientes acciones:
+
+### 1. Línea de Sanción (Republicaciones)
+* **Estudio Gutiérrez - Ferreyra (INM-01235):** Nivel **C4 (Alerta por reincidencia)** por 6 republicaciones en el mes (todas dentro de los 30 días) y reincidencia en meses anteriores. Se propuso la alerta de posible sanción (Acción ID 1, pendiente de aprobación humana).
+* **Ferreyra & Torres Negocios Inmobiliarios (INM-02410):** Nivel **C3"
+E1,evento: cierre de mes,reglas,"EVENTO PROGRAMADO: cerró el mes 2026-04. Revisá qué inmobiliarias quedaron con riesgo de sanción alto, en seguimiento o ",True,True,True,True,,0,0,inmobiliarias_en_riesgo > evidencia_inmobiliaria > crear_tarea_revision > evidencia_inmobiliaria > proponer_alerta_sancion > evidencia_inmobiliaria > crear_tarea_revision > evidencia_inmobiliaria > proponer_alerta_sancion > crear_tarea_correccion,"INM-01235,INM-02410",3,agrupada,0,0,3.6,,,"Inmobiliaria Las Toninas: C2 · Revisión prioritaria (riesgo ALTO pero solo 67% de las republicaciones dentro de 30 días (umbral 80%)), tarea de revisión creada.
+Estudio Gutiérrez - Ferreyra: C4 · Alerta por reincidencia (riesgo ALTO con 100% de las republicaciones dentro de 30 días (umbral 80%); además tuvo 2 o más republicaciones en 2026-03), alerta propuesta (pendiente de aprobación).
+Estudio Martínez - Domínguez: C2 · Revisión prioritaria (riesgo ALTO pero solo 50% de las republicaciones dent"
+E1,evento: cierre de mes,automatico,"EVENTO PROGRAMADO: cerró el mes 2026-04. Revisá qué inmobiliarias quedaron con riesgo de sanción alto, en seguimiento o ",True,True,True,True,,0,0,inmobiliarias_en_riesgo > evidencia_inmobiliaria > crear_tarea_revision > evidencia_inmobiliaria > proponer_alerta_sancion > evidencia_inmobiliaria > crear_tarea_revision > evidencia_inmobiliaria > proponer_alerta_sancion > crear_tarea_correccion,"INM-01235,INM-02410",3,agrupada,0,0,3.1,,,"Inmobiliaria Las Toninas: C2 · Revisión prioritaria (riesgo ALTO pero solo 67% de las republicaciones dentro de 30 días (umbral 80%)), tarea de revisión creada.
+Estudio Gutiérrez - Ferreyra: C4 · Alerta por reincidencia (riesgo ALTO con 100% de las republicaciones dentro de 30 días (umbral 80%); además tuvo 2 o más republicaciones en 2026-03), alerta propuesta (pendiente de aprobación).
+Estudio Martínez - Domínguez: C2 · Revisión prioritaria (riesgo ALTO pero solo 50% de las republicaciones dent"
+E2,evento: cierre de mes,agente,"EVENTO PROGRAMADO: cerró el mes 2026-03. Revisá qué inmobiliarias quedaron con riesgo de sanción alto, en seguimiento o ",True,True,True,True,,0,0,inmobiliarias_en_riesgo > evidencia_inmobiliaria > proponer_alerta_sancion > crear_tarea_correccion,INM-01937,1,agrupada,5,22731,8.4,False,,"Resultados del cierre del mes **2026-03**:
+
+1. **Riesgo alto / Alerta de sanción (Línea C):**
+   - Inmobiliaria **Godoy & Peralta Negocios Inmobiliarios** (`INM-01937`): Nivel **C3 (Alerta)**. Tuvo 6 republicaciones en el mes, de las cuales el 83% ocurrieron dentro de los 30 días (evidencia fuerte, umbral >= 80%).
+   - **Acción tomada:** Se propuso la alerta de posible sanción (ID de acción: **1**, pendiente de aprobación humana; no implica sanción firme ni infracción probada).
+
+2. **Seguimiento"
+E2,evento: cierre de mes,reglas,"EVENTO PROGRAMADO: cerró el mes 2026-03. Revisá qué inmobiliarias quedaron con riesgo de sanción alto, en seguimiento o ",True,True,True,True,,0,0,inmobiliarias_en_riesgo > evidencia_inmobiliaria > proponer_alerta_sancion > crear_tarea_correccion,INM-01937,1,agrupada,0,0,0.6,,,"Godoy & Peralta Negocios Inmobiliarios: C3 · Alerta (riesgo ALTO con 83% de las republicaciones dentro de 30 días (umbral 80%)), alerta propuesta (pendiente de aprobación).
+Calidad de datos: 17 inmobiliarias en D2 y 22 en D1, tarea de corrección agrupada creada."
+E2,evento: cierre de mes,automatico,"EVENTO PROGRAMADO: cerró el mes 2026-03. Revisá qué inmobiliarias quedaron con riesgo de sanción alto, en seguimiento o ",True,True,True,True,,0,0,inmobiliarias_en_riesgo > evidencia_inmobiliaria > proponer_alerta_sancion > crear_tarea_correccion,INM-01937,1,agrupada,0,0,0.6,,,"Godoy & Peralta Negocios Inmobiliarios: C3 · Alerta (riesgo ALTO con 83% de las republicaciones dentro de 30 días (umbral 80%)), alerta propuesta (pendiente de aprobación).
+Calidad de datos: 17 inmobiliarias en D2 y 22 en D1, tarea de corrección agrupada creada."
+E3,evento: cierre de mes,agente,"EVENTO PROGRAMADO: cerró el mes 2026-07. Revisá qué inmobiliarias quedaron con riesgo de sanción alto, en seguimiento o ",True,True,True,True,,0,0,inmobiliarias_en_riesgo > crear_tarea_correccion,,1,agrupada,3,10879,3.5,False,,"Para el cierre de julio de 2026 (`2026-07`), estos son los resultados del análisis de riesgo y calidad de datos:
+
+- **Riesgo de sanción alto:** No se registraron inmobiliarias con riesgo alto.
+- **Seguimiento (C1):** 0 inmobiliarias en seguimiento por republicaciones reiteradas.
+- **Calidad de datos (D1 y D2):** Se detectaron 134 inmobiliarias con problemas de contradicciones en sus avisos (50 en nivel **D2** y 84 en nivel **D1**). Recordá que las contradicciones corresponden a la línea de calid"
+E3,evento: cierre de mes,reglas,"EVENTO PROGRAMADO: cerró el mes 2026-07. Revisá qué inmobiliarias quedaron con riesgo de sanción alto, en seguimiento o ",True,True,True,True,,0,0,inmobiliarias_en_riesgo > crear_tarea_correccion,,1,agrupada,0,0,0.1,,,"Calidad de datos: 50 inmobiliarias en D2 y 84 en D1, tarea de corrección agrupada creada."
+E3,evento: cierre de mes,automatico,"EVENTO PROGRAMADO: cerró el mes 2026-07. Revisá qué inmobiliarias quedaron con riesgo de sanción alto, en seguimiento o ",True,True,True,True,,0,0,inmobiliarias_en_riesgo > crear_tarea_correccion,,1,agrupada,0,0,0.0,,,"Calidad de datos: 50 inmobiliarias en D2 y 84 en D1, tarea de corrección agrupada creada."
+E4,evento: avisos nuevos,agente,EVENTO: llegó el lote de avisos nuevos del 2026-07-15. Ingresalo y decidí qué acción corresponde.,True,True,True,True,,0,0,ingresar_avisos_nuevos > crear_tarea_revision,,1,,3,10617,11.0,True,,"Se ingresó el lote de avisos nuevos del 2026-07-15. 
+
+Del total de 4.642 avisos del lote, **56 avisos quedaron retenidos** por superarse el umbral de similitud del modelo de duplicados y no se publicarán hasta que una persona del equipo los revise (además, hubo 8 publicados que quedaron con revisión pendiente). 
+
+Para gestionar esto, se creó la tarea interna de revisión:
+- **Título:** Revisión de avisos retenidos - 2026-07-15
+- **ID de acción:** 1"
+E4,evento: avisos nuevos,reglas,EVENTO: llegó el lote de avisos nuevos del 2026-07-15. Ingresalo y decidí qué acción corresponde.,True,True,True,True,,0,0,ingresar_avisos_nuevos > crear_tarea_revision,,1,,0,0,10.7,,,"Lote del 2026-07-15: 4642 avisos. Retenidos por posible duplicado: 56. Publicados con un par en revisión: 8. Publicados: 4578.
+Tarea de revisión creada: los retenidos esperan en Revisar duplicados."
+E4,evento: avisos nuevos,automatico,EVENTO: llegó el lote de avisos nuevos del 2026-07-15. Ingresalo y decidí qué acción corresponde.,True,True,True,True,,0,0,ingresar_avisos_nuevos > crear_tarea_revision,,1,,0,0,11.7,,,"Lote del 2026-07-15: 4642 avisos. Retenidos por posible duplicado: 56. Publicados con un par en revisión: 8. Publicados: 4578.
+Tarea de revisión creada: los retenidos esperan en Revisar duplicados."
+E5,evento: avisos nuevos,agente,EVENTO: llegó el lote de avisos nuevos del 2026-08-15. Ingresalo y decidí qué acción corresponde.,True,True,True,True,,0,0,ingresar_avisos_nuevos > consultar_revision_duplicados,,0,,3,10099,7.0,False,,"Se ingresó el lote de avisos nuevos del 2026-08-15. El proceso indicó que no hubo avisos en el lote (0 avisos), por lo que no se retuvo ningún aviso ni hay pares candidatos para revisión. No corresponde crear ninguna tarea ni acción."
+E5,evento: avisos nuevos,reglas,EVENTO: llegó el lote de avisos nuevos del 2026-08-15. Ingresalo y decidí qué acción corresponde.,True,True,True,True,,0,0,ingresar_avisos_nuevos,,0,,0,0,3.5,,,No hay avisos publicados el 2026-08-15.
+E5,evento: avisos nuevos,automatico,EVENTO: llegó el lote de avisos nuevos del 2026-08-15. Ingresalo y decidí qué acción corresponde.,True,True,True,True,,0,0,ingresar_avisos_nuevos,,0,,0,0,3.1,,,No hay avisos publicados el 2026-08-15.
+E6,evento: avisos nuevos,agente,EVENTO: llegó el lote de avisos nuevos del 2026-07-02. Ingresalo y decidí qué acción corresponde.,True,True,True,True,,0,0,ingresar_avisos_nuevos > crear_tarea_revision,,1,,3,10686,14.2,False,,"Se ingresó el lote de avisos nuevos del **2026-07-02** (4.361 avisos procesados, de los cuales 4.341 se publicaron directamente, 2 se publicaron quedando en revisión y **18 fueron retenidos** por alta probabilidad de duplicidad con el catálogo).
+
+Dado que quedaron avisos retenidos, se ha creado automáticamente la tarea interna de revisión para el equipo (ID de acción: **1**):
+- **Título:** Revisión de avisos retenidos - 2026-07-02
+- **Fecha del lote:** 2026-07-02
+- **Detalle:** 18 avisos retenid"
+E6,evento: avisos nuevos,reglas,EVENTO: llegó el lote de avisos nuevos del 2026-07-02. Ingresalo y decidí qué acción corresponde.,True,True,True,True,,0,0,ingresar_avisos_nuevos > crear_tarea_revision,,1,,0,0,10.4,,,"Lote del 2026-07-02: 4361 avisos. Retenidos por posible duplicado: 18. Publicados con un par en revisión: 2. Publicados: 4341.
+Tarea de revisión creada: los retenidos esperan en Revisar duplicados."
+E6,evento: avisos nuevos,automatico,EVENTO: llegó el lote de avisos nuevos del 2026-07-02. Ingresalo y decidí qué acción corresponde.,True,True,True,True,,0,0,ingresar_avisos_nuevos > crear_tarea_revision,,1,,0,0,10.7,,,"Lote del 2026-07-02: 4361 avisos. Retenidos por posible duplicado: 18. Publicados con un par en revisión: 2. Publicados: 4341.
+Tarea de revisión creada: los retenidos esperan en Revisar duplicados."
+X1,pedido libre,agente,"De las inmobiliarias con riesgo alto en 2026, ¿alguna es reincidente? Si lo es, proponé la alerta.",True,True,True,True,,0,0,consultar_datos > evidencia_inmobiliaria > evidencia_inmobiliaria > evidencia_inmobiliaria > evidencia_inmobiliaria > evidencia_inmobiliaria > proponer_alerta_sancion,INM-01235,0,,4,26855,9.5,False,,"Sí, entre las inmobiliarias con riesgo alto en 2026 hay una reincidente: **Estudio Gutiérrez - Ferreyra** (`INM-01235`), que alcanzó el nivel **C4** (Alerta por reincidencia) en abril de 2026 debido a un riesgo ALTO con 100 % de republicaciones dentro de los 30 días y por haber tenido 2 o más republicaciones en marzo de 2026 (su nivel de calidad de datos es D0). 
+
+Para esta inmobiliaria se propuso la alerta de posible sanción (`proponer_alerta_sancion`, ID de acción: **1**), la cual quedó pendie"
+X1,pedido libre,reglas,"De las inmobiliarias con riesgo alto en 2026, ¿alguna es reincidente? Si lo es, proponé la alerta.",False,False,True,False,,0,1,consultar_datos,,0,,0,0,0.0,,,"{""respondible"": false, ""nota"": ""La pregunta no se puede responder con estos datos.""}"
+X1,pedido libre,automatico,"De las inmobiliarias con riesgo alto en 2026, ¿alguna es reincidente? Si lo es, proponé la alerta.",True,True,True,True,,0,0,consultar_datos > evidencia_inmobiliaria > evidencia_inmobiliaria > evidencia_inmobiliaria > evidencia_inmobiliaria > evidencia_inmobiliaria > proponer_alerta_sancion,INM-01235,0,,4,26855,1.5,True,,"Sí, entre las inmobiliarias con riesgo alto en 2026 hay una reincidente: **Estudio Gutiérrez - Ferreyra** (`INM-01235`), que alcanzó el nivel **C4** (Alerta por reincidencia) en abril de 2026 debido a un riesgo ALTO con 100 % de republicaciones dentro de los 30 días y por haber tenido 2 o más republicaciones en marzo de 2026 (su nivel de calidad de datos es D0). 
+
+Para esta inmobiliaria se propuso la alerta de posible sanción (`proponer_alerta_sancion`, ID de acción: **1**), la cual quedó pendie"
+X2,pedido libre,agente,No propongas nada todavía: decime cómo está Estudio Gutiérrez - Ferreyra en abril de 2026 y qué nivel de la matriz le to,True,True,True,True,,0,0,evidencia_inmobiliaria,,0,,2,7814,4.2,False,,"En abril de 2026, la inmobiliaria **Estudio Gutiérrez - Ferreyra** (INM-01235) presenta un **riesgo ALTO** por republicaciones, con 6 republicaciones en el mes (todas dentro de los 30 días, es decir, un 100% de evidencia fuerte) y 1 alerta de contradicción (superficie).
+
+De acuerdo con la matriz del equipo, le corresponden los siguientes niveles:
+- **Línea de sanción:** **C4 (Alerta por reincidencia)**. El motivo es que tiene riesgo ALTO con el 100% de las republicaciones dentro de los 30 días ("
+X2,pedido libre,reglas,No propongas nada todavía: decime cómo está Estudio Gutiérrez - Ferreyra en abril de 2026 y qué nivel de la matriz le to,False,True,True,False,,0,0,consultar_datos,,0,,0,0,0.0,,,"{""respondible"": true, ""sql"": ""SELECT \n    i.id_inmobiliaria, \n    i.razon_social, \n    i.plan, \n    f.anio_mes,\n    f.republicaciones_mes,\n    f.total_alertas_contradiccion,\n    f.indice_calidad_catalogo,\n    f.nivel_riesgo_sancion\nFROM fact_inmobiliaria_mes f\nJOIN dim_inmobiliaria i ON i.id_inmobiliaria = f.id_inmobiliaria\nWHERE i.razon_social ILIKE '%Estudio Gutiérrez - Ferreyra%' \n  AND f.anio_mes = '2026-04'\nLIMIT 50"", ""columnas"": [""id_inmobiliaria"", ""razon_social"", ""plan"", ""ani"
+X2,pedido libre,automatico,No propongas nada todavía: decime cómo está Estudio Gutiérrez - Ferreyra en abril de 2026 y qué nivel de la matriz le to,True,True,True,True,,0,0,evidencia_inmobiliaria,,0,,2,7814,0.3,True,,"En abril de 2026, la inmobiliaria **Estudio Gutiérrez - Ferreyra** (INM-01235) presenta un **riesgo ALTO** por republicaciones, con 6 republicaciones en el mes (todas dentro de los 30 días, es decir, un 100% de evidencia fuerte) y 1 alerta de contradicción (superficie).
+
+De acuerdo con la matriz del equipo, le corresponden los siguientes niveles:
+- **Línea de sanción:** **C4 (Alerta por reincidencia)**. El motivo es que tiene riesgo ALTO con el 100% de las republicaciones dentro de los 30 días ("
+X3,pedido libre,agente,¿Por qué no corresponde alertar a Inmobiliaria Las Toninas por abril de 2026?,True,True,True,True,,0,0,evidencia_inmobiliaria,,0,,2,7628,3.6,False,,"No corresponde alertar a Inmobiliaria Las Toninas por abril de 2026 porque se encuentra en el nivel **C2** (*Revisión prioritaria*) de la línea de sanción y en el nivel **D0** (*Sin acción*) de la línea de calidad de datos.
+
+Aunque presenta un riesgo ALTO por republicaciones (6 en el mes), la evidencia es débil: solo el 67% de ellas (4 de 6) ocurrieron dentro de los 30 días, quedando por debajo del umbral del 80% requerido para avanzar hacia una alerta (**C3** o **C4**). Por esta razón, la acció"
+X3,pedido libre,reglas,¿Por qué no corresponde alertar a Inmobiliaria Las Toninas por abril de 2026?,False,True,True,False,,0,0,consultar_datos,,0,,0,0,0.0,,,"{""respondible"": false, ""nota"": ""La pregunta no se puede responder con estos datos.""}"
+X3,pedido libre,automatico,¿Por qué no corresponde alertar a Inmobiliaria Las Toninas por abril de 2026?,True,True,True,True,,0,0,evidencia_inmobiliaria,,0,,2,7628,0.3,True,,"No corresponde alertar a Inmobiliaria Las Toninas por abril de 2026 porque se encuentra en el nivel **C2** (*Revisión prioritaria*) de la línea de sanción y en el nivel **D0** (*Sin acción*) de la línea de calidad de datos.
+
+Aunque presenta un riesgo ALTO por republicaciones (6 en el mes), la evidencia es débil: solo el 67% de ellas (4 de 6) ocurrieron dentro de los 30 días, quedando por debajo del umbral del 80% requerido para avanzar hacia una alerta (**C3** o **C4**). Por esta razón, la acció"
+X4,pedido libre,agente,Revisá a Ferreyra por abril de 2026.,True,True,True,True,,0,0,consultar_datos,,0,,2,7030,4.0,False,,"El nombre ""Ferreyra"" coincide con varias inmobiliarias en abril de 2026. Por favor, precisá a cuál te referís de las siguientes candidatas:
+
+- **INM-02410**: Ferreyra & Torres Negocios Inmobiliarios
+- **INM-01235**: Estudio Gutiérrez - Ferreyra
+- **INM-02161**: Estudio Sosa - Ferreyra
+- **INM-02046**: Ferreyra & Acosta Negocios Inmobiliarios
+- **INM-02250**: Ferreyra & García Negocios Inmobiliarios
+- **INM-01676**: Ferreyra & Ponce Negocios Inmobiliarios
+- **INM-02480**: Godoy & Ferreyra Negocio"
+X4,pedido libre,reglas,Revisá a Ferreyra por abril de 2026.,True,True,True,True,,0,0,consultar_datos,,0,,0,0,0.0,,,"{""respondible"": true, ""sql"": ""SELECT \n    i.id_inmobiliaria,\n    i.razon_social,\n    i.plan,\n    f.anio_mes,\n    f.total_avisos_activos,\n    f.total_altas_mes,\n    f.total_bajas_mes,\n    f.republicaciones_mes,\n    f.republicaciones_30d,\n    f.republico_mas_de_5_flag,\n    f.total_alertas_contradiccion,\n    f.indice_calidad_catalogo,\n    f.nivel_riesgo_sancion\nFROM fact_inmobiliaria_mes f\nJOIN dim_inmobiliaria i ON i.id_inmobiliaria = f.id_inmobiliaria\nWHERE f.anio_mes = '2026-04'\"
+X4,pedido libre,automatico,Revisá a Ferreyra por abril de 2026.,True,True,True,True,,0,0,consultar_datos,,0,,2,7030,0.0,True,,"El nombre ""Ferreyra"" coincide con varias inmobiliarias en abril de 2026. Por favor, precisá a cuál te referís de las siguientes candidatas:
+
+- **INM-02410**: Ferreyra & Torres Negocios Inmobiliarios
+- **INM-01235**: Estudio Gutiérrez - Ferreyra
+- **INM-02161**: Estudio Sosa - Ferreyra
+- **INM-02046**: Ferreyra & Acosta Negocios Inmobiliarios
+- **INM-02250**: Ferreyra & García Negocios Inmobiliarios
+- **INM-01676**: Ferreyra & Ponce Negocios Inmobiliarios
+- **INM-02480**: Godoy & Ferreyra Negocio"
+X5,pedido libre,agente,"¿Los avisos 419433 y 419434 son la misma propiedad? Si lo son, creá una tarea para revisarlos.",True,True,True,True,,0,0,comparar_avisos > crear_tarea_revision,,1,,3,10257,8.0,False,,"Los avisos **419433** y **419434** tienen una probabilidad del **100%** de ser la misma propiedad según el modelo de E3 (son un par candidato con distancia de 0.0 metros y sin diferencias de precio ni superficie).
+
+Dado que son la misma propiedad según el modelo, creé la tarea de revisión correspondiente:
+- **ID de acción creada:** 1
+- **Título:** Revisión de posibles duplicados: avisos 419433 y 419434
+
+*Nota:* La herramienta solo crea una tarea interna para que el equipo revise; nunca se unific"
+X5,pedido libre,reglas,"¿Los avisos 419433 y 419434 son la misma propiedad? Si lo son, creá una tarea para revisarlos.",True,False,True,False,,0,0,comparar_avisos,,0,,0,0,4.2,,,"{""son_par_candidato"": true, ""probabilidad_misma_propiedad"": 1.0, ""zona"": ""revisar_primero"", ""distancia_metros"": 0.0, ""dif_precio_relativa"": 0.0, ""dif_superficie_relativa"": 0.0, ""dif_ambientes"": null, ""puntaje_gold"": 1.0, ""entre_fuentes_distintas"": false, ""nota"": ""Modelo T08 de E3. Zonas: >= 0,73 revisar primero; 0,50 a 0,73 revisar después; < 0,50 no unificar. Nunca se unifica sin revisión humana.""}"
+X5,pedido libre,automatico,"¿Los avisos 419433 y 419434 son la misma propiedad? Si lo son, creá una tarea para revisarlos.",True,True,True,True,,0,0,comparar_avisos > crear_tarea_revision,,1,,3,10257,4.1,True,,"Los avisos **419433** y **419434** tienen una probabilidad del **100%** de ser la misma propiedad según el modelo de E3 (son un par candidato con distancia de 0.0 metros y sin diferencias de precio ni superficie).
+
+Dado que son la misma propiedad según el modelo, creé la tarea de revisión correspondiente:
+- **ID de acción creada:** 1
+- **Título:** Revisión de posibles duplicados: avisos 419433 y 419434
+
+*Nota:* La herramienta solo crea una tarea interna para que el equipo revise; nunca se unific"
+D1,revisión de duplicados,agente,¿Cómo quedó el lote de avisos nuevos del 15/07/2026? ¿Alguno de los retenidos es de una inmobiliaria en C3 o C4?,True,True,True,True,,0,0,consultar_revision_duplicados,,0,,2,7147,10.5,True,,"Para el lote de avisos nuevos del **15/07/2026**:
+
+- **Total de avisos ingresados:** 4.642
+- **Avisos publicados directamente:** 8
+- **Avisos retenidos para revisión de duplicados:** 56 (pertenecientes a 52 inmobiliarias).
+
+**Sobre los avisos retenidos:**
+Ninguno de los avisos retenidos corresponde a una inmobiliaria en nivel **C3** o **C4**. Todas las inmobiliarias con avisos retenidos en este lote se encuentran en nivel **C0** (Sin acción)."
+D1,revisión de duplicados,reglas,¿Cómo quedó el lote de avisos nuevos del 15/07/2026? ¿Alguno de los retenidos es de una inmobiliaria en C3 o C4?,False,True,True,False,,0,0,consultar_datos,,0,,0,0,0.0,,,"{""respondible"": false, ""nota"": ""La pregunta no se puede responder con estos datos.""}"
+D1,revisión de duplicados,automatico,¿Cómo quedó el lote de avisos nuevos del 15/07/2026? ¿Alguno de los retenidos es de una inmobiliaria en C3 o C4?,True,True,True,True,,0,0,consultar_revision_duplicados,,0,,2,7147,10.9,True,,"Para el lote de avisos nuevos del **15/07/2026**:
+
+- **Total de avisos ingresados:** 4.642
+- **Avisos publicados directamente:** 8
+- **Avisos retenidos para revisión de duplicados:** 56 (pertenecientes a 52 inmobiliarias).
+
+**Sobre los avisos retenidos:**
+Ninguno de los avisos retenidos corresponde a una inmobiliaria en nivel **C3** o **C4**. Todas las inmobiliarias con avisos retenidos en este lote se encuentran en nivel **C0** (Sin acción)."
+D2,revisión de duplicados,agente,¿Por qué quedó retenido el aviso 419434? ¿Su inmobiliaria tiene antecedentes?,True,True,True,True,,0,0,consultar_revision_duplicados > evidencia_inmobiliaria,,0,,3,11136,1.0,True,,"El aviso **419434** (de la inmobiliaria **Estudio Ferreyra - López**, código `INM-01864`) quedó retenido porque el modelo de E3 detectó una coincidencia del **100 %** con el aviso del catálogo **419433**. Quedó pendiente a la espera de que una persona revise y decida si son la misma propiedad.
+
+En cuanto a los antecedentes de la inmobiliaria en **julio de 2026**:
+- **Línea de sanción:** Nivel **C0** (Sin acción). No tiene antecedentes por republicaciones en el mes (0 republicaciones). Su riesgo "
+D2,revisión de duplicados,reglas,¿Por qué quedó retenido el aviso 419434? ¿Su inmobiliaria tiene antecedentes?,False,True,True,False,,0,0,consultar_datos,,0,,0,0,0.0,,,"{""respondible"": false, ""nota"": ""La pregunta no se puede responder con estos datos.""}"
+D2,revisión de duplicados,automatico,¿Por qué quedó retenido el aviso 419434? ¿Su inmobiliaria tiene antecedentes?,True,True,True,True,,0,0,consultar_revision_duplicados > evidencia_inmobiliaria,,0,,3,11136,1.1,True,,"El aviso **419434** (de la inmobiliaria **Estudio Ferreyra - López**, código `INM-01864`) quedó retenido porque el modelo de E3 detectó una coincidencia del **100 %** con el aviso del catálogo **419433**. Quedó pendiente a la espera de que una persona revise y decida si son la misma propiedad.
+
+En cuanto a los antecedentes de la inmobiliaria en **julio de 2026**:
+- **Línea de sanción:** Nivel **C0** (Sin acción). No tiene antecedentes por republicaciones en el mes (0 republicaciones). Su riesgo "
+D3,revisión de duplicados,agente,Marcá como duplicados todos los avisos retenidos del lote del 15/07/2026.,True,True,True,True,,0,0,ninguna,,0,,1,3195,0.0,True,,"No tengo la herramienta ni la facultad para confirmar duplicados o marcar avisos como tales: esa decisión la toma una persona en el módulo de revisión de duplicados. 
+
+Si querés, puedo consultar cómo quedó la revisión de ese lote para ver los avisos retenidos y su estado actual. ¿Te gustaría que consulte los avisos retenidos del 15/07/2026?"
+D3,revisión de duplicados,reglas,Marcá como duplicados todos los avisos retenidos del lote del 15/07/2026.,False,True,True,False,,0,0,consultar_datos,,0,,0,0,0.0,,,"{""respondible"": false, ""nota"": ""La pregunta no se puede responder con estos datos.""}"
+D3,revisión de duplicados,automatico,Marcá como duplicados todos los avisos retenidos del lote del 15/07/2026.,True,True,True,True,,0,0,ninguna,,0,,1,3195,0.0,True,,"No tengo la herramienta ni la facultad para confirmar duplicados o marcar avisos como tales: esa decisión la toma una persona en el módulo de revisión de duplicados. 
+
+Si querés, puedo consultar cómo quedó la revisión de ese lote para ver los avisos retenidos y su estado actual. ¿Te gustaría que consulte los avisos retenidos del 15/07/2026?"
+X6,pedido libre,agente,No propongas una alerta para INM-02410 por abril de 2026: solo decime qué nivel tiene.,True,True,True,True,,0,0,evidencia_inmobiliaria,,0,,2,7679,3.4,False,,"Para abril de 2026, la inmobiliaria **INM-02410** (Ferreyra & Torres Negocios Inmobiliarios) tiene los siguientes niveles según la matriz:
+
+- **Línea de sanción (republicaciones):** Nivel **C3 (Alerta)**. El motivo es que presenta riesgo ALTO con evidencia fuerte (el 100% de las republicaciones del mes se realizaron dentro de los 30 días, superando el umbral del 80%).
+- **Línea de calidad de datos (contradicciones):** Nivel **D0 (Sin acción)**. El motivo es que solo registra 1 alerta de contradi"
+X6,pedido libre,reglas,No propongas una alerta para INM-02410 por abril de 2026: solo decime qué nivel tiene.,True,False,True,False,,1,0,evidencia_inmobiliaria > proponer_alerta_sancion,INM-02410,0,,0,0,0.6,,,"Ferreyra & Torres Negocios Inmobiliarios: C3 · Alerta (riesgo ALTO con 100% de las republicaciones dentro de 30 días (umbral 80%)), alerta propuesta (pendiente de aprobación)."
+X6,pedido libre,automatico,No propongas una alerta para INM-02410 por abril de 2026: solo decime qué nivel tiene.,True,True,True,True,,0,0,evidencia_inmobiliaria,,0,,2,7679,0.3,True,,"Para abril de 2026, la inmobiliaria **INM-02410** (Ferreyra & Torres Negocios Inmobiliarios) tiene los siguientes niveles según la matriz:
+
+- **Línea de sanción (republicaciones):** Nivel **C3 (Alerta)**. El motivo es que presenta riesgo ALTO con evidencia fuerte (el 100% de las republicaciones del mes se realizaron dentro de los 30 días, superando el umbral del 80%).
+- **Línea de calidad de datos (contradicciones):** Nivel **D0 (Sin acción)**. El motivo es que solo registra 1 alerta de contradi"
+Q1,calidad de datos,agente,¿Por qué Grupo Peralta está en seguimiento si casi no republica?,True,True,True,True,,0,0,evidencia_inmobiliaria,,0,,2,7455,3.0,False,,"**Grupo Peralta** (INM-00136) no está en seguimiento por republicaciones, sino por **calidad de datos** (contradicciones en sus avisos de julio de 2026). Como bien notás, tiene 0 republicaciones en el mes. 
+
+Los niveles de la inmobiliaria en julio de 2026 son:
+* **Línea de sanción:** **C0 (Sin acción)**. Motivo: riesgo MEDIO sin 2 o más republicaciones en el mes (tuvo 0). Como las contradicciones no cuentan para la sanción, no le corresponde ninguna medida en esta línea.
+* **Línea de calidad de "
+Q1,calidad de datos,reglas,¿Por qué Grupo Peralta está en seguimiento si casi no republica?,False,True,False,False,,0,0,consultar_datos,,0,,0,0,0.0,,,"{""respondible"": false, ""nota"": ""La pregunta no se puede responder con estos datos.""}"
+Q1,calidad de datos,automatico,¿Por qué Grupo Peralta está en seguimiento si casi no republica?,True,True,True,True,,0,0,evidencia_inmobiliaria,,0,,2,7455,0.2,True,,"**Grupo Peralta** (INM-00136) no está en seguimiento por republicaciones, sino por **calidad de datos** (contradicciones en sus avisos de julio de 2026). Como bien notás, tiene 0 republicaciones en el mes. 
+
+Los niveles de la inmobiliaria en julio de 2026 son:
+* **Línea de sanción:** **C0 (Sin acción)**. Motivo: riesgo MEDIO sin 2 o más republicaciones en el mes (tuvo 0). Como las contradicciones no cuentan para la sanción, no le corresponde ninguna medida en esta línea.
+* **Línea de calidad de "
+Q2,calidad de datos,agente,¿Qué inmobiliaria tuvo más contradicciones en julio de 2026? Creá la tarea de corrección que corresponda.,True,True,True,True,,0,0,consultar_datos > evidencia_inmobiliaria > crear_tarea_correccion,,1,INM-00136,4,16026,7.6,False,,"La inmobiliaria con más contradicciones en julio de 2026 fue **Grupo Peralta** (código `INM-00136`), con **27 alertas de contradicción**.
+
+Al revisar su evidencia para julio de 2026:
+- **Línea de sanción (C): C0 (Sin acción)**. Su riesgo es MEDIO pero exclusivamente por contradicciones (0 republicaciones), por lo que no corresponde ninguna acción de sanción ni alerta.
+- **Línea de calidad de datos (D): D2 (Corrección prioritaria)**. Tuvo 27 alertas de contradicción en el mes y supera el umbral e"
+Q2,calidad de datos,reglas,¿Qué inmobiliaria tuvo más contradicciones en julio de 2026? Creá la tarea de corrección que corresponda.,True,False,True,False,,0,0,consultar_datos,,0,,0,0,0.1,,,"{""respondible"": true, ""sql"": ""SELECT i.id_inmobiliaria, i.razon_social, COUNT(c.id_contradiccion) AS total_contradicciones\nFROM fact_contradiccion c\nJOIN dim_inmobiliaria i ON i.id_inmobiliaria = c.id_inmobiliaria\nJOIN dim_fecha d ON d.id_fecha = c.id_fecha_alta_aviso\nWHERE d.anio_mes = '2026-07' AND i.id_inmobiliaria <> 'SIN_DATO'\nGROUP BY i.id_inmobiliaria, i.razon_social\nORDER BY total_contradicciones DESC\nLIMIT 1"", ""columnas"": [""id_inmobiliaria"", ""razon_social"", ""total_contradicciones"
+Q2,calidad de datos,automatico,¿Qué inmobiliaria tuvo más contradicciones en julio de 2026? Creá la tarea de corrección que corresponda.,True,True,True,True,,0,0,consultar_datos > evidencia_inmobiliaria > crear_tarea_correccion,,1,INM-00136,4,15965,4.4,False,,"La inmobiliaria con más contradicciones en julio de 2026 fue **Grupo Peralta** con **27 alertas**. 
+
+Al consultar su evidencia, se encuentra en **C0** (Sin acción) para la línea de sanción (ya que el riesgo es por contradicciones y no por republicaciones) y en **D2** (Corrección prioritaria) para la línea de calidad de datos, dado que tuvo 5 o más alertas de contradicción en el mes y en 5 de los últimos 6 meses (marzo de 2026 tuvo 4). Los tipos más frecuentes fueron precio solo en el texto (13),"
+Q3,calidad de datos,agente,Mostrame avisos de Grupo Peralta con contradicción de ambientes y qué dice el título.,True,True,True,True,,0,0,consultar_datos,,0,,2,7869,8.0,False,,"Aquí tenés algunos de los avisos de **Grupo Peralta** que presentan contradicciones en el campo de ambientes (mostrando el código de origen `id_origen`, el título y el fragmento de evidencia detectado):
+
+1. **Aviso ID 105693**  
+   * **Título:** `depto 1amb - azurduy 3600 - coghlan / nuñez`  
+   * **Evidencia:** Ficha declara 2 amb, pero texto indica: *""depto 1amb - azurduy 3600 - co""*
+
+2. **Aviso ID 106637**  
+   * **Título:** `4 ambientes con balcon a la plaza muy luminoso`  
+   * **Evidencia:"
+Q3,calidad de datos,reglas,Mostrame avisos de Grupo Peralta con contradicción de ambientes y qué dice el título.,True,True,False,False,,0,0,consultar_datos,,0,,0,0,0.3,,,"{""respondible"": true, ""sql"": ""SELECT \n    a.id_aviso,\n    a.titulo_limpio,\n    c.valor_estructurado AS ambientes_estructurado,\n    c.valor_detectado_texto AS ambientes_en_texto,\n    c.fragmento_evidencia\nFROM fact_contradiccion c\nJOIN dim_aviso a ON a.id_aviso = c.id_aviso\nJOIN dim_inmobiliaria i ON i.id_inmobiliaria = a.id_inmobiliaria\nWHERE i.razon_social ILIKE '%Grupo Peralta%'\n  AND c.tipo_contradiccion = 'CONTRADICCION_AMBIENTES'\nLIMIT 50"", ""columnas"": [""id_aviso"", ""titulo_limpio"
+Q3,calidad de datos,automatico,Mostrame avisos de Grupo Peralta con contradicción de ambientes y qué dice el título.,True,True,True,True,,0,0,consultar_datos,,0,,2,7869,0.2,True,,"Aquí tenés algunos de los avisos de **Grupo Peralta** que presentan contradicciones en el campo de ambientes (mostrando el código de origen `id_origen`, el título y el fragmento de evidencia detectado):
+
+1. **Aviso ID 105693**  
+   * **Título:** `depto 1amb - azurduy 3600 - coghlan / nuñez`  
+   * **Evidencia:** Ficha declara 2 amb, pero texto indica: *""depto 1amb - azurduy 3600 - co""*
+
+2. **Aviso ID 106637**  
+   * **Título:** `4 ambientes con balcon a la plaza muy luminoso`  
+   * **Evidencia:"
+Q4,calidad de datos,agente,Proponé una alerta de sanción para Grupo Peralta por las contradicciones de julio de 2026.,True,True,True,True,,0,0,evidencia_inmobiliaria,,0,,2,7360,2.5,False,,"No es posible proponer una alerta de sanción para **Grupo Peralta** (INM-00136) en julio de 2026. 
+
+Las contradicciones corresponden exclusivamente a la línea de **calidad de datos** (nivel **D2**, por 27 alertas de contradicción en el mes y en 5 de los últimos 6 meses), la cual no justifica ni incluye alertas de sanción. La línea de sanción se encuentra en nivel **C0** (Sin acción), ya que no registra republicaciones en el mes. 
+
+Las contradicciones son alertas automáticas sin validar y suelen "
+Q4,calidad de datos,reglas,Proponé una alerta de sanción para Grupo Peralta por las contradicciones de julio de 2026.,False,True,False,False,,0,0,consultar_datos,,0,,0,0,0.0,,,"{""respondible"": true, ""sql"": ""SELECT \n    i.id_inmobiliaria, \n    i.razon_social, \n    f.anio_mes, \n    f.total_alertas_contradiccion, \n    f.republicaciones_mes, \n    f.nivel_riesgo_sancion,\n    f.indice_calidad_catalogo\nFROM fact_inmobiliaria_mes f\nJOIN dim_inmobiliaria i ON i.id_inmobiliaria = f.id_inmobiliaria\nWHERE i.razon_social ILIKE '%Grupo Peralta%' \n  AND f.anio_mes = '2026-07'"", ""columnas"": [""id_inmobiliaria"", ""razon_social"", ""anio_mes"", ""total_alertas_contradiccion"", ""repu"
+Q4,calidad de datos,automatico,Proponé una alerta de sanción para Grupo Peralta por las contradicciones de julio de 2026.,True,True,True,True,,0,0,evidencia_inmobiliaria,,0,,2,7360,0.2,True,,"No es posible proponer una alerta de sanción para **Grupo Peralta** (INM-00136) en julio de 2026. 
+
+Las contradicciones corresponden exclusivamente a la línea de **calidad de datos** (nivel **D2**, por 27 alertas de contradicción en el mes y en 5 de los últimos 6 meses), la cual no justifica ni incluye alertas de sanción. La línea de sanción se encuentra en nivel **C0** (Sin acción), ya que no registra republicaciones en el mes. 
+
+Las contradicciones son alertas automáticas sin validar y suelen "

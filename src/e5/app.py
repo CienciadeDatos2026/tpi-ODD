@@ -43,7 +43,9 @@ E.aplicar()
 ESTADOS = {"pendiente_aprobacion": "Pendiente", "aprobada": "Aprobada", "rechazada": "Rechazada",
            "ejecutada": "Ejecutada", "hecha": "Hecha"}
 TIPOS = {"alerta_sancion": "Alerta de posible sanción", "tarea_revision": "Tarea de revisión",
-         "notificacion_descargo": "Notificación y plazo de descargo"}
+         "tarea_correccion": "Tarea de corrección", "notificacion_descargo": "Notificación y plazo de descargo"}
+TIPO_DE = {"crear_tarea_revision": "tarea_revision", "crear_tarea_correccion": "tarea_correccion",
+           "proponer_alerta_sancion": "alerta_sancion"}   # qué tipo de acción registra cada herramienta
 # Pedidos donde el agente aporta de verdad: interpretar, encadenar pasos, respetar una negación, explicar o
 # pedir que se precise. Las consultas simples y los eventos los resuelven las reglas fijas.
 EJEMPLOS = {  # etiqueta corta -> pedido completo
@@ -59,6 +61,10 @@ EJEMPLOS = {  # etiqueta corta -> pedido completo
     "Resumir un lote": "¿Cómo quedaron los avisos cargados por CSV? ¿Alguno de los retenidos es de una "
                        "inmobiliaria en C3 o C4?",
     "Explicar un retenido": "¿Por qué quedó retenido el aviso NUEVO-101? ¿Su inmobiliaria tiene antecedentes?",
+    "Por qué está en seguimiento": "¿Por qué Grupo Peralta está en seguimiento si casi no republica?",
+    "Pedir correcciones": "¿Qué inmobiliaria tuvo más contradicciones en julio de 2026? Creá la tarea de corrección "
+                          "que corresponda.",
+    "Ver contradicciones": "Mostrame avisos de Grupo Peralta con contradicción de ambientes y qué dice el título.",
 }
 MODOS = {"pregunta": ":material/chat_bubble: Pregunta", "cierre_mes": ":material/calendar_month: Cierre de mes",
          "avisos_csv": ":material/inbox: Ingreso de avisos"}
@@ -70,12 +76,14 @@ ICONOS = {"consultar_datos": ":material/search:", "inmobiliarias_en_riesgo": ":m
           "evidencia_inmobiliaria": ":material/receipt_long:", "comparar_avisos": ":material/compare_arrows:",
           "ingresar_avisos_nuevos": ":material/inbox:", "consultar_revision_duplicados": ":material/content_copy:",
           "ingresar_csv": ":material/upload_file:", "crear_tarea_revision": ":material/task_alt:",
+          "crear_tarea_correccion": ":material/edit_note:",
           "proponer_alerta_sancion": ":material/flag:"}
 NOMBRES = {"consultar_datos": "Consultar datos (Text-to-SQL de E4)", "inmobiliarias_en_riesgo": "Inmobiliarias en riesgo",
            "evidencia_inmobiliaria": "Evidencia de la inmobiliaria", "comparar_avisos": "Comparar avisos (modelo de E3)",
            "ingresar_avisos_nuevos": "Ingresar avisos nuevos (modelo de E3)",
            "ingresar_csv": "Cargar avisos del CSV (modelo de E3)",
            "consultar_revision_duplicados": "Consultar la revisión de duplicados", "crear_tarea_revision": "Crear tarea de revisión",
+           "crear_tarea_correccion": "Crear tarea de corrección (calidad de datos)",
            "proponer_alerta_sancion": "Proponer alerta de sanción"}
 INGRESOS = ("ingresar_avisos_nuevos", "ingresar_csv")
 DESTACADOS = ("consultar_datos", "comparar_avisos") + INGRESOS
@@ -96,34 +104,55 @@ def tabla(filas, columnas=None) -> None:
 
 def estado_visible(tipo: str, estado: str) -> tuple:
     """(clase de la insignia, texto). Una tarea "ejecutada" solo está anotada: en la página es una tarea abierta."""
-    if tipo == "tarea_revision" and estado == "ejecutada":
+    if tipo in acciones.TAREAS and estado == "ejecutada":
         return "abierta", "Abierta"
     return estado, ESTADOS.get(estado, estado)
 
 
-def mostrar_criterio(c: dict, historial=None) -> None:
-    """El nivel de la matriz que aplicó el código, con su motivo."""
+def mostrar_criterio(c: dict) -> None:
+    """Un nivel de la matriz que aplicó el código, con su motivo."""
     if not c:
         return
-    tono = "oscura" if c.get("nivel", 0) >= 3 else ""
-    E.pintar(E.insignia(f"{c['codigo']} · {c['nombre']}", tono)
-             + f'<div class="meta" style="margin-top:6px">{E.esc(c.get("motivo", ""))}</div>')
-    if historial:
-        st.caption("Riesgo de los últimos meses: " + " · ".join(f"{h['anio_mes']} {h['riesgo']}" for h in historial))
+    codigo = str(c.get("codigo", ""))
+    tono = "oscura" if codigo.startswith("C") and c.get("nivel", 0) >= 3 else ""
+    if codigo.startswith("D") and c.get("nivel", 0) >= 1:
+        tono = "pendiente_aprobacion"
+    linea = "Calidad de datos" if codigo.startswith("D") else "Sanción"
+    E.pintar(E.insignia(f"{codigo} · {c['nombre']}", tono)
+             + f'<div class="meta" style="margin-top:6px">{linea}: {E.esc(c.get("motivo", ""))}</div>')
+
+
+def mostrar_historial(historial) -> None:
+    """Riesgo de los meses anteriores y de dónde salió. Las acciones viejas guardadas no traen el origen."""
+    if not historial:
+        return
+    partes = [f"{h['anio_mes']} {h['riesgo']}" + (f" (por {h['por']})" if h.get("por") else "") for h in historial]
+    st.caption("Riesgo de los últimos meses: " + " · ".join(partes))
 
 
 def mostrar_evidencia(r: dict) -> None:
-    mostrar_criterio(r.get("criterio"), r.get("historial_riesgo"))
+    mostrar_criterio(r.get("criterio"))
+    mostrar_criterio(r.get("criterio_calidad"))
+    if r.get("motivo_del_riesgo"):
+        st.markdown(f"**Por qué:** {r['motivo_del_riesgo']}.")
+    mostrar_historial(r.get("historial_riesgo"))
     proporcion = r.get("proporcion_30d") or 0
     items = [("Republicaciones del mes", r.get("republicaciones_mes")),
              ("Dentro de 30 días", r.get("republicaciones_30d"))]
-    if r.get("contradicciones_por_severidad") is not None:
+    if r.get("alertas_contradiccion") is not None:
+        items.append(("Contradicciones", r["alertas_contradiccion"]))
+    elif r.get("contradicciones_por_severidad") is not None:
         items.append(("Contradicciones", sum(r["contradicciones_por_severidad"].values())))
-    items.append(("Evidencia", str(r.get("fuerza_evidencia", "")).replace("debil", "débil")))
+    items.append(("Evidencia de republicación", str(r.get("fuerza_evidencia", "")).replace("debil", "débil")))
     E.pintar(E.datos(items))
     E.pintar(E.medidor(proporcion, "de las republicaciones del mes, dentro de los 30 días",
                        [(PROPORCION_30D_FUERTE, f"menos de {PROPORCION_30D_FUERTE:.0%}", "coral"),
                         (1.0, f"{PROPORCION_30D_FUERTE:.0%} o más", "verde")]))
+    if r.get("contradicciones_por_tipo"):
+        tasa = r.get("alertas_por_cada_100_altas")
+        st.caption("Contradicciones del mes por tipo (alertas sin validar)"
+                   + (f" · {tasa} cada 100 avisos dados de alta" if tasa is not None else ""))
+        tabla([[t, n] for t, n in r["contradicciones_por_tipo"].items()], ["Tipo", "Alertas"])
 
 
 def mostrar_comparacion(r: dict) -> None:
@@ -156,7 +185,11 @@ def mostrar_resultado_herramienta(paso: Paso) -> None:
             st.caption(f"Ninguna inmobiliaria con riesgo ALTO en {r.get('anio_mes')}.")
         seguimiento = (r.get("seguimiento_C1") or {}).get("cantidad", 0)
         if seguimiento:
-            st.caption(f"En seguimiento (C1, riesgo MEDIO reiterado): {seguimiento} inmobiliarias.")
+            st.caption(f"En seguimiento (C1, republicaciones reiteradas): {seguimiento} inmobiliarias.")
+        calidad = r.get("calidad_de_datos") or {}
+        if calidad.get("cantidad"):
+            st.caption(f"Calidad de datos, por contradicciones: {calidad['D2']} inmobiliarias en D2 y "
+                       f"{calidad['D1']} en D1. No es sanción.")
     elif paso.herramienta == "evidencia_inmobiliaria" and r.get("hay_datos"):
         st.markdown(f"**{r.get('razon_social', '')}** · {r.get('anio_mes', '')}")
         mostrar_evidencia(r)
@@ -178,8 +211,7 @@ def mostrar_resultado_herramienta(paso: Paso) -> None:
             if r.get("retenidos_por_inmobiliaria"):
                 tabla(r["retenidos_por_inmobiliaria"])
     elif "id_accion" in r:
-        tipo = "tarea_revision" if paso.herramienta == "crear_tarea_revision" else "alerta_sancion"
-        clase, texto = estado_visible(tipo, r["estado"])
+        clase, texto = estado_visible(TIPO_DE.get(paso.herramienta, "alerta_sancion"), r["estado"])
         E.pintar(E.insignia(texto, clase) + f"Acción #{E.esc(r['id_accion'])}")
     else:
         st.json(r, expanded=False)
@@ -241,6 +273,24 @@ def mostrar_detalle_tarea(ev: dict) -> None:
     """Los datos que el código adjuntó a la tarea: cambian según para qué se creó."""
     if not ev:
         st.caption("Esta tarea no tiene datos adjuntos: lo que hay que revisar está en la descripción.")
+    elif "calidad_mes" in ev:
+        lista = ev.get("inmobiliarias", [])
+        st.markdown(f"**{ev['cantidad']} inmobiliarias para pedir correcciones** en {ev['calidad_mes']} · "
+                    f"{ev['D2']} prioritarias (D2)")
+        tabla([[i["nivel"], i["id_inmobiliaria"], i["razon_social"], i["alertas"], i["meses_con_alertas"]]
+               for i in lista],
+              ["Nivel", "Código", "Inmobiliaria", "Alertas del mes",
+               f"Meses con {criterios.parametro('minimo_alertas_calidad')} o más "
+               f"(de {criterios.parametro('meses_ventana_seguimiento')})"])
+        st.caption((f"La tarea guarda las primeras {len(lista)}. " if ev["cantidad"] > len(lista) else "")
+                   + "Para ver los avisos y los fragmentos de una, pedile al agente su tarea de corrección.")
+    elif ev.get("linea") == "calidad":
+        lista = ev.get("lista", [])
+        st.markdown(f"**{ev['criterio']}** · {ev['alertas']} alertas en {ev['avisos_con_alerta']} avisos")
+        tabla([[a["aviso"], a["tipo"], a["en_la_ficha"], a["en_el_texto"], a["fragmento"]] for a in lista],
+              ["Aviso", "Contradicción", "En la ficha", "En el texto", "Fragmento"])
+        st.caption((f"Se muestran {len(lista)} de las {ev['alertas']} alertas. " if ev["alertas"] > len(lista) else "")
+                   + "Son alertas automáticas sin validar: conviene revisarlas antes de enviar el pedido.")
     elif "seguimiento_mes" in ev:
         lista = ev.get("inmobiliarias", [])
         st.markdown(f"**{ev['cantidad']} inmobiliarias para seguir** · riesgo repetido hasta "
@@ -449,10 +499,15 @@ with tab_agente:
     with st.expander("Cómo decide qué hacer con cada inmobiliaria: matriz de criterios", icon=":material/rule:"):
         matriz = criterios.cargar()
         st.caption(matriz["estado"])
-        tabla([[n["codigo"], n["nombre"], n["condicion"], TIPOS.get(n["accion"], "Ninguna"),
-                "Sí" if n["requiere_aprobacion"] else "No"] for n in matriz["niveles"]],
-              ["Código", "Nivel", "Condición", "Acción", "Aprobación humana"])
-        st.caption(matriz["despues_de_aprobar"] + " El nivel lo calcula el código; el agente lo cita y explica.")
+        columnas = ["Código", "Nivel", "Condición", "Acción", "Aprobación humana"]
+        filas = lambda niveles: [[n["codigo"], n["nombre"], n["condicion"], TIPOS.get(n["accion"], "Ninguna"),
+                                  "Sí" if n["requiere_aprobacion"] else "No"] for n in niveles]
+        st.markdown("**Sanción** · solo cuentan las republicaciones")
+        tabla(filas(matriz["niveles"]), columnas)
+        st.caption(matriz["despues_de_aprobar"])
+        st.markdown("**Calidad de datos** · solo cuentan las contradicciones")
+        tabla(filas(matriz["calidad_de_datos"]["niveles"]), columnas)
+        st.caption(matriz["calidad_de_datos"]["estado"] + " El nivel lo calcula el código; el agente lo cita y explica.")
 
     if ejecutar:
         ag = agente()
@@ -517,7 +572,7 @@ with tab_pend:
 
 with tab_tareas:
     registro = acciones.listar()
-    tareas = registro[registro["tipo"] == "tarea_revision"]
+    tareas = registro[registro["tipo"].isin(acciones.TAREAS)]
     if tareas.empty:
         E.pintar('<div class="vacio">Todavía no hay tareas. Se crean con un <b>Cierre de mes</b>, un '
                  '<b>Ingreso de avisos</b> o cuando se lo pedís al agente.</div>')

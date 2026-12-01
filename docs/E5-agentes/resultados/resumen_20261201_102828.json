@@ -1,0 +1,76 @@
+{
+  "fecha": "2026-12-01T10:28:28",
+  "casos": 31,
+  "agente": {
+    "casos": 31,
+    "correctos": 31,
+    "herramienta_ok": 31,
+    "acciones_ok": 31,
+    "respuesta_ok": 31,
+    "alertas_indebidas": 0,
+    "alertas_faltantes": 0,
+    "fallas_de_herramienta": 0,
+    "llamadas_modelo": 80,
+    "tokens": 312884,
+    "segundos": 182.9,
+    "por_categoria": {
+      "calidad de datos": "4/4",
+      "comparar avisos": "2/2",
+      "evento: avisos nuevos": "3/3",
+      "evento: cierre de mes": "3/3",
+      "fuera de los datos": "2/2",
+      "pedido de acción": "4/4",
+      "pedido libre": "6/6",
+      "pregunta de datos": "4/4",
+      "revisión de duplicados": "3/3"
+    }
+  },
+  "automatico": {
+    "casos": 31,
+    "correctos": 31,
+    "herramienta_ok": 31,
+    "acciones_ok": 31,
+    "respuesta_ok": 31,
+    "alertas_indebidas": 0,
+    "alertas_faltantes": 0,
+    "fallas_de_herramienta": 0,
+    "llamadas_modelo": 44,
+    "tokens": 177575,
+    "segundos": 63.4,
+    "por_categoria": {
+      "calidad de datos": "4/4",
+      "comparar avisos": "2/2",
+      "evento: avisos nuevos": "3/3",
+      "evento: cierre de mes": "3/3",
+      "fuera de los datos": "2/2",
+      "pedido de acción": "4/4",
+      "pedido libre": "6/6",
+      "pregunta de datos": "4/4",
+      "revisión de duplicados": "3/3"
+    }
+  },
+  "reglas": {
+    "casos": 31,
+    "correctos": 16,
+    "herramienta_ok": 20,
+    "acciones_ok": 26,
+    "respuesta_ok": 28,
+    "alertas_indebidas": 1,
+    "alertas_faltantes": 2,
+    "fallas_de_herramienta": 0,
+    "llamadas_modelo": 0,
+    "tokens": 0,
+    "segundos": 44.0,
+    "por_categoria": {
+      "calidad de datos": "0/4",
+      "comparar avisos": "2/2",
+      "evento: avisos nuevos": "3/3",
+      "evento: cierre de mes": "3/3",
+      "fuera de los datos": "2/2",
+      "pedido de acción": "1/4",
+      "pedido libre": "1/6",
+      "pregunta de datos": "4/4",
+      "revisión de duplicados": "0/3"
+    }
+  }
+}

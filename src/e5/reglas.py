@@ -2,8 +2,8 @@
 
 Responde la pregunta de la diapositiva "¿alcanza con un workflow tradicional?". Usa las mismas herramientas y
 el mismo criterio de evidencia, pero el camino lo decide código fijo:
-- Eventos: siempre el mismo flujo (cierre de mes: riesgo -> evidencia -> alerta o tarea; avisos nuevos:
-  ingresar el lote -> tarea si quedaron avisos retenidos).
+- Eventos: siempre el mismo flujo (cierre de mes: riesgo -> evidencia -> alerta o tarea, y aparte la tarea
+  agrupada de calidad de datos; avisos nuevos: ingresar el lote -> tarea si quedaron avisos retenidos).
 - Preguntas: dos códigos de aviso -> comparar_avisos; un código de inmobiliaria (INM-...) más un mes y una
   palabra como "alerta" o "sanción" -> evidencia y acción; cualquier otra cosa -> consultar_datos.
 No usa modelo de lenguaje para decidir (sí, indirectamente, el de E4 dentro de consultar_datos).
@@ -81,10 +81,16 @@ class EnrutadorReglas:
             seguimiento = (riesgo.get("seguimiento_C1") or {}).get("cantidad", 0)
             if seguimiento:
                 r = self._usar(res, "crear_tarea_revision", titulo=f"Seguimiento C1 de {disparador.mes}",
-                               detalle=f"{seguimiento} inmobiliarias con riesgo MEDIO reiterado",
+                               detalle=f"{seguimiento} inmobiliarias con republicaciones reiteradas",
                                seguimiento_mes=disparador.mes)
                 lineas.append(f"Seguimiento C1: {seguimiento} inmobiliarias, "
                               + ("tarea agrupada creada." if r.get("ok") else r.get("error", "sin tarea.")))
+            calidad = riesgo.get("calidad_de_datos") or {}
+            if calidad.get("cantidad"):   # línea aparte (contradicciones): nunca una alerta
+                r = self._usar(res, "crear_tarea_correccion", anio_mes=disparador.mes)
+                lineas.append(f"Calidad de datos: {calidad['D2']} inmobiliarias en D2 y {calidad['D1']} en D1, "
+                              + ("tarea de corrección agrupada creada." if r.get("ok")
+                                 else r.get("error", "sin tarea.")))
             res.respuesta = "\n".join(lineas) or f"Sin inmobiliarias en riesgo en {disparador.mes}."
         elif disparador.tipo == "avisos_csv":
             self.ctx.csv = disparador.texto   # va por el contexto para no copiar el archivo entero en la traza

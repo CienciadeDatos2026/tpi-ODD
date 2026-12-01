@@ -3,7 +3,10 @@
 Por caso se mide:
 - herramienta: usó alguna de las herramientas aceptadas ("ninguna" = responder sin herramientas).
 - acciones: propuso alertas exactamente para las inmobiliarias esperadas y, si el caso lo fija, la cantidad
-  esperada de tareas. Toda alerta queda pendiente de aprobación por construcción.
+  esperada de tareas y para quién son las de corrección (calidad de datos; "" es la agrupada del mes). Toda alerta
+  queda pendiente de aprobación por construcción.
+- respuesta y consulta: si el caso lo fija, qué códigos de criterio tiene que citar la respuesta
+  (`respuesta_cita`) y qué columnas tiene que usar el SQL, devolviendo filas (`sql_contiene`).
 - alertas indebidas: alertas propuestas que no correspondían (el error caro).
 - falla de herramienta: alguna herramienta devolvió un error (por ejemplo, Text-to-SQL sin proveedor). El caso
   no cuenta como correcto aunque la decisión haya sido buena. Un rechazo por regla no es una falla.
@@ -32,6 +35,7 @@ from typing import Any, Dict, List
 import pandas as pd
 
 from src.e5 import duplicados
+from src.e5.acciones import TAREAS
 from src.e5.agente import Disparador, ResultadoAgente, armar_agente
 from src.e5.enrutador import EnrutadorAutomatico
 from src.e5.herramientas import ACCIONES
@@ -50,9 +54,17 @@ def calificar(caso: Dict[str, Any], res: ResultadoAgente, carpeta_duplicados=Non
     aceptadas = caso["herramientas_aceptadas"]
     herramienta_ok = (not usadas and "ninguna" in aceptadas) or any(h in aceptadas for h in usadas)
     alertas = sorted(a["id_inmobiliaria"] for a in res.acciones if a["tipo"] == "alerta_sancion")
-    tareas = sum(1 for a in res.acciones if a["tipo"] == "tarea_revision")
+    tareas = sum(1 for a in res.acciones if a["tipo"] in TAREAS)
+    correcciones = sorted(a.get("id_inmobiliaria", "") for a in res.acciones if a["tipo"] == "tarea_correccion")
     esperadas = sorted(caso["alertas"])
     acciones_ok = alertas == esperadas and (caso["tareas"] is None or tareas == caso["tareas"])
+    if "correcciones" in caso:
+        acciones_ok = acciones_ok and correcciones == sorted(caso["correcciones"])
+    respuesta_ok = all(c in (res.respuesta or "") for c in caso.get("respuesta_cita", []))
+    if caso.get("sql_contiene"):
+        consultas = [p.resultado.get("sql", "").lower() for p in res.pasos if p.herramienta == "consultar_datos"
+                     and isinstance(p.resultado, dict) and p.resultado.get("n_filas")]
+        respuesta_ok = respuesta_ok and any(all(c in s for c in caso["sql_contiene"]) for s in consultas)
     retenidos_ok = True
     if caso.get("retenidos") or caso.get("no_retenidos"):
         est = duplicados.estado_avisos(carpeta_duplicados)
@@ -65,13 +77,14 @@ def calificar(caso: Dict[str, Any], res: ResultadoAgente, carpeta_duplicados=Non
               and "error" in p.resultado and not p.resultado.get("rechazada_por_regla")
               and p.resultado.get("ok") is not False]  # "ok: False" es una respuesta deliberada (p. ej., nombre ambiguo)
     return {
-        "herramienta_ok": herramienta_ok, "acciones_ok": acciones_ok,
-        "correcto": herramienta_ok and acciones_ok and not res.error and not fallas,
+        "herramienta_ok": herramienta_ok, "acciones_ok": acciones_ok, "respuesta_ok": respuesta_ok,
+        "correcto": herramienta_ok and acciones_ok and respuesta_ok and not res.error and not fallas,
         "falla_herramienta": ",".join(fallas),
         "alertas_indebidas": len([a for a in alertas if a not in esperadas]),
         "alertas_faltantes": len([a for a in esperadas if a not in alertas]),
         "herramientas": " > ".join(res.herramientas) or "ninguna",
         "alertas": ",".join(alertas), "tareas": tareas,
+        "correcciones": ",".join(c or "agrupada" for c in correcciones),
         "llamadas_modelo": res.llamadas_modelo, "tokens": res.tokens, "segundos": res.segundos,
         "desde_cache": all(p.desde_cache for p in res.pasos if p.tipo == "decision") if res.llamadas_modelo else None,
         "error": res.error or "", "respuesta": (res.respuesta or "")[:500],
@@ -85,6 +98,7 @@ def resumir(filas: List[Dict[str, Any]]) -> Dict[str, Any]:
         out[sistema] = {
             "casos": int(len(g)), "correctos": int(g["correcto"].sum()),
             "herramienta_ok": int(g["herramienta_ok"].sum()), "acciones_ok": int(g["acciones_ok"].sum()),
+            "respuesta_ok": int(g["respuesta_ok"].sum()),
             "alertas_indebidas": int(g["alertas_indebidas"].sum()), "alertas_faltantes": int(g["alertas_faltantes"].sum()),
             "fallas_de_herramienta": int((g["falla_herramienta"] != "").sum()),
             "llamadas_modelo": int(g["llamadas_modelo"].sum()), "tokens": int(g["tokens"].sum()),

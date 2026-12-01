@@ -4,11 +4,12 @@
 |---|---|---|
 | consultar_datos | lectura | Text-to-SQL de E4 sobre el modelo estrella |
 | inmobiliarias_en_riesgo | lectura | Consulta fija a fact_inmobiliaria_mes |
-| evidencia_inmobiliaria | lectura | Consultas fijas: republicaciones, ventana de 30 días, contradicciones |
+| evidencia_inmobiliaria | lectura | Consultas fijas: por qué es el riesgo, republicaciones, contradicciones por tipo |
 | comparar_avisos | lectura | Modelo T08 de E3 |
 | ingresar_avisos_nuevos | automática y reversible | Ingresa un lote: el código retiene los posibles duplicados (modelo T08) |
 | consultar_revision_duplicados | lectura | Cola de revisión: cómo quedó un lote o por qué se retuvo un aviso |
 | crear_tarea_revision | acción sin consecuencias | Registro de acciones: queda ejecutada |
+| crear_tarea_correccion | acción sin consecuencias | Calidad de datos (D1, D2): lista de avisos y fragmentos a corregir |
 | proponer_alerta_sancion | acción con consecuencias | Registro de acciones: queda pendiente de aprobación humana |
 
 Las herramientas devuelven resúmenes cortos (no tablas enteras) para gastar pocos tokens.
@@ -28,6 +29,14 @@ from src.e5 import acciones, criterios, duplicados
 PROPORCION_30D_FUERTE = criterios.parametro("proporcion_30d_fuerte")
 SEGUIMIENTO_EN_TAREA = 40  # inmobiliarias en seguimiento (C1) que se copian a la tarea del cierre
 PARES_EN_TAREA = 20        # avisos retenidos que se copian al detalle de una tarea
+ALERTAS_EN_TAREA = 50      # contradicciones que se copian a una tarea de corrección
+CALIDAD_EN_TAREA = 60      # inmobiliarias (D2 primero) que se copian a la tarea agrupada de calidad
+NOMBRES_CONTRADICCION = {"CONTRADICCION_AMBIENTES": "ambientes", "CONTRADICCION_DORMITORIOS": "dormitorios",
+                         "SUPERFICIE_INCONSISTENTE": "superficie", "CONTRADICCION_SUPERFICIE": "superficie",
+                         "PRECIO_TEXTUAL_FALTANTE": "precio solo en el texto", "CONTRADICCION_OPERACION": "operación"}
+# Campos de la evidencia que son de calidad de datos: no se adjuntan a una alerta de sanción.
+SOLO_CALIDAD = ("hay_datos", "contradicciones_por_tipo", "contradicciones_por_severidad", "alertas_contradiccion",
+                "alertas_por_cada_100_altas", "criterio_calidad")
 
 
 @dataclass
@@ -85,24 +94,29 @@ def consultar_datos(ctx: Contexto, pregunta: str) -> Dict[str, Any]:
 
 def inmobiliarias_en_riesgo(ctx: Contexto, anio_mes: str) -> Dict[str, Any]:
     altas = _filas(ctx.con, """
-        SELECT f.id_inmobiliaria, i.razon_social, f.republicaciones_mes, f.republicaciones_30d,
-               f.total_alertas_contradiccion AS contradicciones
+        SELECT f.id_inmobiliaria, i.razon_social, f.republicaciones_mes, f.republicaciones_30d
         FROM fact_inmobiliaria_mes f JOIN dim_inmobiliaria i USING (id_inmobiliaria)
         WHERE f.anio_mes = ? AND f.nivel_riesgo_sancion = 'ALTO'
         ORDER BY f.republicaciones_mes DESC, f.id_inmobiliaria""", [anio_mes])
-    medio = ctx.con.execute("SELECT count(*) FROM fact_inmobiliaria_mes WHERE anio_mes = ? "
-                            "AND nivel_riesgo_sancion = 'MEDIO'", [anio_mes]).fetchone()[0]
+    medio, solo_contradicciones = ctx.con.execute(
+        "SELECT count(*), count(*) FILTER (WHERE republicaciones_mes < ?) FROM fact_inmobiliaria_mes "
+        "WHERE anio_mes = ? AND nivel_riesgo_sancion = 'MEDIO'",
+        [criterios.GOLD_REPUBLICACIONES_MEDIO, anio_mes]).fetchone()
     hay_datos = ctx.con.execute("SELECT count(*) FROM fact_inmobiliaria_mes WHERE anio_mes = ?",
                                 [anio_mes]).fetchone()[0]
     for a in altas:  # nivel de la matriz de cada una, calculado por código
         c = _evidencia(ctx.con, a["id_inmobiliaria"], anio_mes)["criterio"]
         a["nivel"], a["criterio"] = c["nivel"], f"{c['codigo']} · {c['nombre']}"
     seguimiento = criterios.seguimiento_del_mes(ctx.con, anio_mes)
+    calidad = criterios.calidad_del_mes(ctx.con, anio_mes)
+    d2 = sum(1 for c in calidad if c["nivel"] == "D2")
     return {"anio_mes": anio_mes, "hay_datos_del_mes": bool(hay_datos), "riesgo_alto": altas,
-            "cantidad_riesgo_medio": int(medio),
+            "cantidad_riesgo_medio": int(medio), "riesgo_medio_solo_por_contradicciones": int(solo_contradicciones),
             "seguimiento_C1": {"cantidad": len(seguimiento), "primeras": seguimiento[:5]},
+            "calidad_de_datos": {"cantidad": len(calidad), "D2": d2, "D1": len(calidad) - d2, "primeras": calidad[:5]},
             "nota": "Riesgo ALTO = más de 5 republicaciones en el mes. Es una alerta, no prueba una infracción. "
-                    "Seguimiento C1 = riesgo MEDIO reiterado: va en una sola tarea agrupada."}
+                    "Seguimiento C1 = republicaciones reiteradas: va en una sola tarea agrupada. Calidad de datos "
+                    "D1 y D2 = contradicciones, no sanción: van en una sola tarea de corrección agrupada."}
 
 
 def _evidencia(con, id_inmobiliaria: str, anio_mes: str) -> Dict[str, Any]:
@@ -124,19 +138,31 @@ def _evidencia(con, id_inmobiliaria: str, anio_mes: str) -> Dict[str, Any]:
         ORDER BY fa.fecha, a.id_origen LIMIT 10""", [id_inmobiliaria, anio_mes])  # desempate fijo: misma salida siempre
     for r in repub:
         r["baja"], r["nueva_alta"] = str(r["baja"]), str(r["nueva_alta"])
-    severidad = dict(con.execute("""
-        SELECT c.nivel_severidad, count(*) FROM fact_contradiccion c JOIN dim_fecha d ON d.id_fecha = c.id_fecha_alta_aviso
-        WHERE c.id_inmobiliaria = ? AND d.anio_mes = ? GROUP BY 1 ORDER BY 1""", [id_inmobiliaria, anio_mes]).fetchall())
+    grupos = {columna: con.execute(f"""
+        SELECT c.{columna}, count(*) FROM fact_contradiccion c JOIN dim_fecha d ON d.id_fecha = c.id_fecha_alta_aviso
+        WHERE c.id_inmobiliaria = ? AND d.anio_mes = ? GROUP BY 1 ORDER BY 2 DESC, 1""",
+                                   [id_inmobiliaria, anio_mes]).fetchall()
+              for columna in ("nivel_severidad", "tipo_contradiccion")}
+    por_tipo: Dict[str, int] = {}
+    for tipo, n in grupos["tipo_contradiccion"]:
+        nombre = NOMBRES_CONTRADICCION.get(tipo, tipo)
+        por_tipo[nombre] = por_tipo.get(nombre, 0) + int(n)
     total = m["republicaciones_mes"] or 0
     proporcion = (m["republicaciones_30d"] or 0) / total if total else 0.0
     hist = criterios.historial(con, id_inmobiliaria, anio_mes)
     criterio = criterios.clasificar(m["riesgo"], proporcion, hist, anio_mes)
     fuerza = "fuerte" if criterio["nivel"] >= 3 else ("nula" if total == 0 else "debil")
-    return {"hay_datos": True, "riesgo": m["riesgo"], "republicaciones_mes": total,
-            "republicaciones_30d": m["republicaciones_30d"], "proporcion_30d": round(proporcion, 2),
-            "contradicciones_por_severidad": {k: int(v) for k, v in severidad.items()},
-            "altas_del_mes": m["total_altas_mes"], "republicaciones": repub, "fuerza_evidencia": fuerza,
-            "historial_riesgo": hist, "criterio": criterio}
+    alertas, altas = int(m["contradicciones"] or 0), int(m["total_altas_mes"] or 0)
+    return {"hay_datos": True, "riesgo": m["riesgo"], "riesgo_por": criterios.riesgo_por(m["riesgo"], total, alertas),
+            "motivo_del_riesgo": criterios.explicar_riesgo(m["riesgo"], total, alertas),
+            "republicaciones_mes": total, "republicaciones_30d": m["republicaciones_30d"],
+            "proporcion_30d": round(proporcion, 2), "alertas_contradiccion": alertas,
+            "contradicciones_por_tipo": por_tipo,
+            "contradicciones_por_severidad": {k: int(v) for k, v in grupos["nivel_severidad"]},
+            "altas_del_mes": altas,   # el total de alertas no se ajusta por tamaño: la tasa permite compararlo
+            "alertas_por_cada_100_altas": round(100 * alertas / altas, 1) if altas else None,
+            "republicaciones": repub, "fuerza_evidencia": fuerza, "historial_riesgo": hist, "criterio": criterio,
+            "criterio_calidad": criterios.clasificar_calidad(hist, anio_mes)}
 
 
 def evidencia_inmobiliaria(ctx: Contexto, inmobiliaria: str, anio_mes: str) -> Dict[str, Any]:
@@ -146,7 +172,9 @@ def evidencia_inmobiliaria(ctx: Contexto, inmobiliaria: str, anio_mes: str) -> D
     ev = _evidencia(ctx.con, inm["id_inmobiliaria"], anio_mes)
     return {"id_inmobiliaria": inm["id_inmobiliaria"], "razon_social": inm["razon_social"], "plan": inm["plan"],
             "anio_mes": anio_mes, **ev,
-            "nota": "El nivel sale de la matriz de criterios del equipo (provisoria, no es la política de Properati)."}
+            "nota": "Los niveles salen de la matriz de criterios del equipo (provisoria, no es la política de "
+                    "Properati). C: sanción, solo republicaciones. D: calidad de datos, solo contradicciones, que "
+                    "no están validadas y suelen ser errores de carga."}
 
 
 def comparar_avisos(ctx: Contexto, aviso_a: str, aviso_b: str) -> Dict[str, Any]:
@@ -316,13 +344,81 @@ def proponer_alerta_sancion(ctx: Contexto, inmobiliaria: str, anio_mes: str, mot
                 "error": f"Ya existe la alerta {previa['id']} ({previa['estado']}) para ese mes."}
     titulo = (f"Posible sanción a {inm['razon_social']} ({inm['id_inmobiliaria']}) por republicaciones de {anio_mes}"
               f" · {criterio['codigo']} {criterio['nombre']}")
+    evidencia = {k: ev[k] for k in ev if k not in SOLO_CALIDAD}   # la sanción no se apoya en contradicciones
+    evidencia["historial_riesgo"] = [{k: v for k, v in h.items() if k != "alertas"} for h in ev["historial_riesgo"]]
     fila = acciones.registrar("alerta_sancion", titulo, motivo, id_inmobiliaria=inm["id_inmobiliaria"],
-                              anio_mes=anio_mes, evidencia={k: ev[k] for k in ev if k != "hay_datos"},
+                              anio_mes=anio_mes, evidencia=evidencia,
                               disparador=ctx.disparador, creada_por=ctx.motor, ruta=ctx.ruta_acciones)
     ctx.acciones_creadas.append(fila)
     return {"ok": True, "id_accion": fila["id"], "estado": fila["estado"], "criterio": criterio["codigo"],
             "nota": "Queda pendiente: una persona del área tiene que aprobarla o rechazarla. Si la aprueba, se notifica "
                     "a la inmobiliaria y se abre el plazo de descargo."}
+
+
+def _alertas_a_corregir(con, id_inmobiliaria: str, anio_mes: str) -> List[Dict[str, Any]]:
+    """Una fila por contradicción de los avisos dados de alta en el mes, con el fragmento que la muestra."""
+    filas = _filas(con, """
+        SELECT a.id_origen AS aviso, c.tipo_contradiccion AS tipo, c.nivel_severidad AS severidad,
+               c.valor_estructurado AS en_la_ficha, c.valor_detectado_texto AS en_el_texto,
+               c.fragmento_evidencia AS fragmento
+        FROM fact_contradiccion c
+        JOIN dim_fecha d ON d.id_fecha = c.id_fecha_alta_aviso
+        JOIN dim_aviso a ON a.id_aviso = c.id_aviso
+        WHERE c.id_inmobiliaria = ? AND d.anio_mes = ?
+        ORDER BY c.nivel_severidad, c.tipo_contradiccion, a.id_origen""", [id_inmobiliaria, anio_mes])
+    for f in filas:
+        f["tipo"] = NOMBRES_CONTRADICCION.get(f["tipo"], f["tipo"])
+    return filas
+
+
+def crear_tarea_correccion(ctx: Contexto, anio_mes: str, inmobiliaria: str = "") -> Dict[str, Any]:
+    """Calidad de datos: con inmobiliaria, pedirle que corrija sus avisos del mes (D1 o D2); sin ella, la tarea
+    agrupada del mes. El título, el detalle y la lista de avisos los arma el código. Nunca genera una alerta."""
+    id_inm, razon, calidad, lista = "", "", {}, []
+    if inmobiliaria:
+        inm = _resolver_inmobiliaria(ctx.con, inmobiliaria)
+        if not inm["ok"]:
+            return inm
+        id_inm, razon = inm["id_inmobiliaria"], inm["razon_social"]
+        calidad = _evidencia(ctx.con, id_inm, anio_mes).get("criterio_calidad") or {
+            "nivel": 0, "codigo": "D0", "nombre": "Sin acción", "motivo": "no hay datos del mes"}
+        if calidad["nivel"] < 1:
+            return {"ok": False, "rechazada_por_regla": True,
+                    "error": (f"No corresponde una tarea de corrección: queda en {calidad['codigo']} "
+                              f"({calidad['nombre']}) porque tiene {calidad['motivo']}.")}
+    else:
+        lista = criterios.calidad_del_mes(ctx.con, anio_mes)
+        if not lista:
+            return {"ok": False, "rechazada_por_regla": True,
+                    "error": f"No hay inmobiliarias en D1 ni en D2 en {anio_mes}."}
+    previa = acciones.correccion_vigente(id_inm, anio_mes, ctx.ruta_acciones)  # límite: sin repetidas
+    if previa:
+        return {"ok": False, "rechazada_por_regla": True, "error": f"Ya existe la tarea {previa['id']} para eso."}
+
+    aviso = "Son alertas automáticas sin validar: no prueban una infracción."
+    if id_inm:
+        alertas = _alertas_a_corregir(ctx.con, id_inm, anio_mes)
+        codigo = f"{calidad['codigo']} · {calidad['nombre']}"
+        titulo = f"Pedir corrección de avisos a {razon} ({id_inm}) · {anio_mes} · {codigo}"
+        detalle = (f"{calidad['codigo']}: {calidad['motivo']}. Pedirle a la inmobiliaria que corrija esos avisos. "
+                   f"{aviso}")
+        evidencia = {"linea": "calidad", "criterio": codigo, "alertas": len(alertas),
+                     "avisos_con_alerta": len({a["aviso"] for a in alertas}), "lista": alertas[:ALERTAS_EN_TAREA]}
+        resumen = {"criterio": calidad["codigo"], "alertas": evidencia["alertas"],
+                   "avisos_con_alerta": evidencia["avisos_con_alerta"]}
+    else:
+        d2 = sum(1 for c in lista if c["nivel"] == "D2")
+        titulo = f"Calidad de datos {anio_mes}: pedir correcciones a {len(lista)} inmobiliarias ({d2} en D2)"
+        detalle = (f"{d2} en D2 (prioritarias) y {len(lista) - d2} en D1. Pedirles que corrijan los avisos con "
+                   f"contradicciones. {aviso}")
+        evidencia = {"linea": "calidad", "calidad_mes": anio_mes, "cantidad": len(lista), "D2": d2,
+                     "inmobiliarias": lista[:CALIDAD_EN_TAREA]}
+        resumen = {"cantidad": len(lista), "D2": d2, "D1": len(lista) - d2}
+    fila = acciones.registrar("tarea_correccion", titulo, detalle, id_inmobiliaria=id_inm, anio_mes=anio_mes,
+                              evidencia=evidencia, disparador=ctx.disparador, creada_por=ctx.motor,
+                              ruta=ctx.ruta_acciones)
+    ctx.acciones_creadas.append(fila)
+    return {"ok": True, "id_accion": fila["id"], "estado": fila["estado"], **resumen}
 
 
 # ------------------------------------------------------------------ catálogo para el modelo de lenguaje
@@ -340,11 +436,12 @@ DEFINICIONES = [
        "Usar para preguntas de la gerencia y conteos o listados.",
        {"pregunta": {"type": "string", "description": "La pregunta en castellano, completa."}}, ["pregunta"]),
     _f("inmobiliarias_en_riesgo", "Lista las inmobiliarias con riesgo de sanción ALTO en un mes, con su nivel de la "
-       "matriz, y cuántas quedan en seguimiento (C1, riesgo MEDIO reiterado).",
+       "matriz, cuántas quedan en seguimiento (C1, republicaciones reiteradas) y cuántas en calidad de datos (D1 y D2, "
+       "por contradicciones).",
        {"anio_mes": _MES}, ["anio_mes"]),
-    _f("evidencia_inmobiliaria", "Junta la evidencia de una inmobiliaria en un mes (republicaciones, cuántas dentro "
-       "de los 30 días, contradicciones, riesgo de los meses anteriores) y su nivel en la matriz de criterios: "
-       "C0 sin acción, C1 seguimiento, C2 revisión prioritaria, C3 alerta, C4 alerta por reincidencia.",
+    _f("evidencia_inmobiliaria", "Junta la evidencia de una inmobiliaria en un mes: por qué tiene ese riesgo "
+       "(republicaciones o contradicciones), republicaciones, cuántas dentro de los 30 días, contradicciones por tipo, "
+       "meses anteriores, y su nivel en las dos líneas de la matriz: sanción (C0 a C4) y calidad de datos (D0 a D2).",
        {"inmobiliaria": _INM, "anio_mes": _MES}, ["inmobiliaria", "anio_mes"]),
     _f("comparar_avisos", "Estima con el modelo de E3 la probabilidad de que dos avisos sean la misma propiedad.",
        {"aviso_a": {"type": "string", "description": "Código del aviso, por ejemplo FI-0037552."},
@@ -366,6 +463,10 @@ DEFINICIONES = [
         "seguimiento_mes": {"type": "string",
                             "description": "AAAA-MM, solo para la tarea agrupada de seguimiento C1."}},
        ["titulo", "detalle"]),
+    _f("crear_tarea_correccion", "Calidad de datos (contradicciones): crea la tarea para pedirle a una inmobiliaria "
+       "que corrija sus avisos del mes, con la lista y los fragmentos (solo si está en D1 o D2). Sin inmobiliaria, "
+       "crea la tarea agrupada del mes. Nunca es una alerta ni una sanción.",
+       {"anio_mes": _MES, "inmobiliaria": _INM}, ["anio_mes"]),
     _f("proponer_alerta_sancion", "Propone una alerta de posible sanción a una inmobiliaria. Tiene consecuencias: "
        "queda pendiente de aprobación humana. Solo se acepta si la inmobiliaria está en C3 o C4.",
        {"inmobiliaria": _INM, "anio_mes": _MES, "motivo": {"type": "string"}},
@@ -376,12 +477,12 @@ FUNCIONES: Dict[str, Callable[..., Dict[str, Any]]] = {
     "consultar_datos": consultar_datos, "inmobiliarias_en_riesgo": inmobiliarias_en_riesgo,
     "evidencia_inmobiliaria": evidencia_inmobiliaria, "comparar_avisos": comparar_avisos,
     "ingresar_avisos_nuevos": ingresar_avisos_nuevos, "consultar_revision_duplicados": consultar_revision_duplicados,
-    "crear_tarea_revision": crear_tarea_revision,
+    "crear_tarea_revision": crear_tarea_revision, "crear_tarea_correccion": crear_tarea_correccion,
     "proponer_alerta_sancion": proponer_alerta_sancion,
 }
 # Lo que hace la página cuando alguien carga un archivo. El agente no la tiene: ni la ve ni puede ejecutarla.
 SOLO_REGLAS: Dict[str, Callable[..., Dict[str, Any]]] = {"ingresar_csv": ingresar_csv}
-ACCIONES = {"crear_tarea_revision", "proponer_alerta_sancion"}
+ACCIONES = {"crear_tarea_revision", "crear_tarea_correccion", "proponer_alerta_sancion"}
 
 
 def ejecutar(ctx: Contexto, nombre: str, argumentos: Dict[str, Any]) -> Dict[str, Any]:

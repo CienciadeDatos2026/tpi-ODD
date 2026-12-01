@@ -385,17 +385,23 @@ tbody tr.ver { opacity:1; transform:none; }
 .cierre-franja { display:flex; align-items:center; gap:16px; padding:17px 28px; margin-top:18px; font-size:17.5px; }
 
 /* ---------- 18 · matriz ---------- */
-.escalera { display:grid; grid-template-columns:repeat(5,1fr); gap:18px; align-items:end; height:442px; }
-.nivel { border-radius:28px; background:#fff; box-shadow:var(--sombra); padding:20px; display:flex; flex-direction:column;
-  gap:9px; }
-.nivel .cod { font-size:50px; font-weight:300; line-height:1; letter-spacing:-.04em; }
-.nivel h3 { font-size:19px; line-height:1.2; }
-.nivel p { font-size:15px; color:var(--gris); }
-.nivel .pie { margin-top:auto; display:flex; flex-direction:column; gap:8px; align-items:flex-start; }
-.nivel .caso { font-size:13.5px; background:var(--fondo); border-radius:14px; padding:8px 12px; width:100%; }
+.escalera { display:grid; grid-template-columns:repeat(5,1fr); gap:18px; align-items:end; height:330px; }
+.nivel { border-radius:26px; background:#fff; box-shadow:var(--sombra); padding:14px 18px; display:flex;
+  flex-direction:column; gap:6px; }
+.nivel .cod { font-size:38px; font-weight:300; line-height:1; letter-spacing:-.04em; }
+.nivel h3 { font-size:17.5px; line-height:1.2; }
+.nivel p { font-size:14px; line-height:1.35; color:var(--gris); }
+.nivel .pie { margin-top:auto; display:flex; flex-direction:column; gap:6px; align-items:flex-start; }
+.nivel .caso { font-size:12.5px; line-height:1.35; background:var(--fondo); border-radius:13px; padding:7px 11px; width:100%; }
 .nivel.n3 { background:linear-gradient(180deg,#fbe2dd,#fff 75%); }
 .nivel.n4 { background:radial-gradient(circle at 90% 6%, #4b4b45 0, rgba(75,75,69,0) 55%), #151515; color:#fff; }
 .nivel.n4 p { color:#c9c9c2; } .nivel.n4 .caso { background:rgba(255,255,255,.12); }
+.linea-m { display:block; font-size:13.5px; font-weight:600; color:var(--gris); margin-bottom:6px; }
+.calidad { display:grid; grid-template-columns:1fr 1fr 2fr; gap:18px; }
+.calidad > article { border-radius:22px; background:linear-gradient(180deg,#fdf0da,#fff 80%); box-shadow:var(--sombra);
+  padding:10px 18px; display:flex; flex-direction:column; gap:4px; }
+.calidad > article:first-child { background:#fff; }
+.calidad b { font-size:17px; } .calidad p { font-size:14px; line-height:1.35; color:var(--gris); }
 
 /* ---------- 19 · demo del agente ---------- */
 .demo { display:grid; grid-template-columns:540px 1fr; gap:24px; height:100%; }
@@ -639,7 +645,7 @@ tbody tr.ver { opacity:1; transform:none; }
     <button class="etapa a" style="--d:.7" data-ir="11"><span class="nodo">E2</span><h3>Variables y modelos</h3><p>Etiquetado a mano y modelos contra una línea base.</p><svg class="ic dibujo"><use href="#i-tarea"/></svg><em>AP 0,71 → 0,91</em></button>
     <button class="etapa a" style="--d:.9" data-ir="13"><span class="nodo">E3</span><h3>Texto</h3><p>Datos personales ocultos y descripciones como evidencia.</p><svg class="ic dibujo"><use href="#i-archivo"/></svg><em>AP 0,96</em></button>
     <button class="etapa a" style="--d:1.1" data-ir="15"><span class="nodo">E4</span><h3>Preguntas en castellano</h3><p>Text-to-SQL que muestra la consulta y las filas.</p><svg class="ic dibujo"><use href="#i-lupa"/></svg><em>96 % a 100 % correctas</em></button>
-    <button class="etapa a" style="--d:1.3" data-ir="17"><span class="nodo">E5</span><h3>Agente</h3><p>Propone tareas y alertas. Una persona aprueba.</p><svg class="ic dibujo"><use href="#i-robot"/></svg><em>27 de 27 casos</em></button>
+    <button class="etapa a" style="--d:1.3" data-ir="17"><span class="nodo">E5</span><h3>Agente</h3><p>Propone tareas y alertas. Una persona aprueba.</p><svg class="ic dibujo"><use href="#i-robot"/></svg><em>31 de 31 casos</em></button>
   </div></div>
 </section>
 
@@ -916,7 +922,7 @@ tbody tr.ver { opacity:1; transform:none; }
         <path d="M250 80 C300 80 290 225 340 225"/><path d="M250 225 H340"/><path d="M250 370 C300 370 290 225 340 225"/>
         <path d="M580 225 C640 225 620 105 680 105"/><path d="M580 225 C640 225 620 345 680 345"/>
         <path d="M960 105 C1010 105 995 175 1050 175"/><path d="M960 345 C1010 345 995 175 1050 175"/>
-        <path d="M1261 328 V360"/>
+        <path d="M1261 348 V360"/>
       </svg>
       <div class="nodo-d a izq" style="--d:.2; left:0; top:30px; width:250px; height:100px"><b>Pregunta</b><span>de la gerencia o un pedido libre</span></div>
       <div class="nodo-d a izq" style="--d:.3; left:0; top:175px; width:250px; height:100px"><b>Cierre de mes</b><span>evento</span></div>
@@ -924,10 +930,10 @@ tbody tr.ver { opacity:1; transform:none; }
       <div class="nodo-d negro a pop" style="--d:.6; left:340px; top:152px; width:240px; height:146px"><b><svg class="ic"><use href="#i-choque"/></svg>Enrutador</b><span>Es una función, no un modelo. Ante la duda, va al agente.</span></div>
       <div class="nodo-d a" style="--d:.8; left:680px; top:38px; width:280px; height:134px"><b><svg class="ic"><use href="#i-reglas"/></svg>Reglas fijas</b><span>Eventos, comparar dos avisos y consultas claras. Nunca crean acciones desde un texto libre.</span></div>
       <div class="nodo-d a" style="--d:.95; left:680px; top:278px; width:280px; height:134px"><b><svg class="ic"><use href="#i-robot"/></svg>Agente</b><span>Interpreta, encadena pasos, respeta un “no” y explica. Gemini con respaldo Groq, tope de 8 llamadas.</span></div>
-      <div class="nodo-d a der" style="--d:1.15; left:1050px; top:22px; width:422px; height:306px; justify-content:flex-start"><b>8 herramientas</b>
+      <div class="nodo-d a der" style="--d:1.15; left:1050px; top:0; width:422px; height:348px; justify-content:flex-start"><b>9 herramientas</b>
         <span>Lectura</span><div class="herr" style="margin-top:2px"><span class="insignia">consultar_datos</span><span class="insignia">inmobiliarias_en_riesgo</span><span class="insignia">evidencia_inmobiliaria</span><span class="insignia">comparar_avisos</span><span class="insignia">consultar_revision_duplicados</span></div>
         <span style="margin-top:8px">Automática y reversible</span><div class="herr" style="margin-top:2px"><span class="insignia ambar">ingresar_avisos_nuevos</span></div>
-        <span style="margin-top:8px">Acciones simuladas</span><div class="herr" style="margin-top:2px"><span class="insignia verde">crear_tarea_revision</span><span class="insignia coral">proponer_alerta_sancion</span></div></div>
+        <span style="margin-top:8px">Acciones simuladas</span><div class="herr" style="margin-top:2px"><span class="insignia verde">crear_tarea_revision</span><span class="insignia verde">crear_tarea_correccion</span><span class="insignia coral">proponer_alerta_sancion</span></div></div>
       <div class="nodo-d negro a" style="--d:1.35; left:1050px; top:360px; width:422px; height:96px"><b><svg class="ic"><use href="#i-persona"/></svg>Una persona</b><span>Aprueba o rechaza las alertas y decide los duplicados.</span></div>
     </div>
     <div class="panel cierre-franja a" style="--d:1.6"><div class="aro" style="width:38px; height:38px"><svg class="ic"><use href="#i-escudo"/></svg></div>
@@ -938,16 +944,23 @@ tbody tr.ver { opacity:1; transform:none; }
 <!-- 18 =========================================================== -->
 <section class="slide" data-seccion="Agente" data-titulo="Matriz de criterios">
   <div class="titulo a"><span class="insignia">E5 · Matriz de criterios</span>
-    <h2>El nivel lo calcula el código.<span>El agente lo cita y lo explica, pero no lo decide.</span></h2></div>
+    <h2>El nivel lo calcula el código.<span>Dos líneas que no se mezclan: las contradicciones nunca generan una alerta.</span></h2></div>
   <div class="cuerpo">
+    <span class="linea-m a fade" style="--d:.15">Sanción · solo cuentan las republicaciones</span>
     <div class="escalera">
-      <article class="nivel a" style="--d:.2; height:282px"><div class="cod">C0</div><h3>Sin acción</h3><p>Riesgo bajo, o medio aislado.</p><div class="pie"><span class="insignia">Ninguna</span></div></article>
-      <article class="nivel a" style="--d:.35; height:322px"><div class="cod">C1</div><h3>Seguimiento</h3><p>Riesgo medio en el mes y medio o alto en 3 de los últimos 6.</p><div class="pie"><span class="insignia ambar">Tarea agrupada</span></div></article>
-      <article class="nivel a" style="--d:.5; height:362px"><div class="cod">C2</div><h3>Revisión prioritaria</h3><p>Riesgo alto con menos del 80 % de republicaciones dentro de 30 días.</p><div class="pie"><div class="caso"><b>Las Toninas</b>, abril: 4 de 6</div><span class="insignia ambar">Tarea de revisión</span></div></article>
-      <article class="nivel n3 a" style="--d:.65; height:402px"><div class="cod">C3</div><h3>Alerta</h3><p>Riesgo alto con 80 % o más dentro de 30 días.</p><div class="pie"><div class="caso" style="background:#fff"><b>Godoy &amp; Peralta</b>, marzo: 5 de 6</div><span class="insignia coral">Requiere aprobación</span></div></article>
-      <article class="nivel n4 a" style="--d:.8; height:442px"><div class="cod">C4</div><h3>Alerta por reincidencia</h3><p>C3 y además riesgo medio o alto en alguno de los 3 meses anteriores.</p><div class="pie"><div class="caso"><b>Gutiérrez - Ferreyra</b>, abril: 6 de 6, y ya tenía riesgo en marzo</div><span class="insignia coral">Alerta prioritaria</span></div></article>
+      <article class="nivel a" style="--d:.2; height:218px"><div class="cod">C0</div><h3>Sin acción</h3><p>Riesgo bajo, medio aislado o solo por contradicciones.</p><div class="pie"><span class="insignia">Ninguna</span></div></article>
+      <article class="nivel a" style="--d:.3; height:246px"><div class="cod">C1</div><h3>Seguimiento</h3><p>2 o más republicaciones en el mes y en 3 de los últimos 6.</p><div class="pie"><span class="insignia ambar">Tarea agrupada</span></div></article>
+      <article class="nivel a" style="--d:.4; height:274px"><div class="cod">C2</div><h3>Revisión prioritaria</h3><p>Riesgo alto con menos del 80 % de republicaciones dentro de 30 días.</p><div class="pie"><div class="caso"><b>Las Toninas</b>, abril: 4 de 6</div><span class="insignia ambar">Tarea de revisión</span></div></article>
+      <article class="nivel n3 a" style="--d:.5; height:302px"><div class="cod">C3</div><h3>Alerta</h3><p>Riesgo alto con 80 % o más dentro de 30 días.</p><div class="pie"><div class="caso" style="background:#fff"><b>Godoy &amp; Peralta</b>, marzo: 5 de 6</div><span class="insignia coral">Requiere aprobación</span></div></article>
+      <article class="nivel n4 a" style="--d:.6; height:330px"><div class="cod">C4</div><h3>Alerta por reincidencia</h3><p>C3 y 2 o más republicaciones en alguno de los 3 meses anteriores.</p><div class="pie"><div class="caso"><b>Gutiérrez - Ferreyra</b>, abril: 6 de 6, y ya había republicado en marzo</div><span class="insignia coral">Alerta prioritaria</span></div></article>
     </div>
-    <div class="panel cierre-franja a" style="--d:1.15"><div class="aro" style="width:38px; height:38px"><svg class="ic"><use href="#i-persona"/></svg></div>
+    <span class="linea-m a fade" style="--d:.75; margin-top:12px">Calidad de datos · solo cuentan las contradicciones (alertas sin validar)</span>
+    <div class="calidad">
+      <article class="a" style="--d:.8"><b>D0 · Sin acción</b><p>Menos de 5 alertas en el mes.</p></article>
+      <article class="a" style="--d:.9"><b>D1 · Corrección</b><p>5 o más en el mes: pedir que corrijan esos avisos.</p></article>
+      <article class="a" style="--d:1"><b>D2 · Corrección prioritaria</b><p>D1 en 3 de los últimos 6 meses. <b style="font-size:14px; color:var(--tinta)">Grupo Peralta</b>, julio: 27 alertas y 0 republicaciones.</p></article>
+    </div>
+    <div class="panel cierre-franja a" style="--d:1.2; margin-top:12px; padding:10px 24px; font-size:16px"><div class="aro" style="width:34px; height:34px"><svg class="ic"><use href="#i-persona"/></svg></div>
       <div>Aprobar una alerta <b>solo abre el plazo de descargo</b> (10 días): no hay sanción directa. La matriz es provisoria y la tiene que validar el área.</div></div>
   </div>
 </section>
@@ -1012,20 +1025,20 @@ tbody tr.ver { opacity:1; transform:none; }
 
 <!-- 21 =========================================================== -->
 <section class="slide" data-seccion="Agente" data-titulo="Evaluación: agente vs reglas">
-  <div class="titulo a"><span class="insignia">E5 · Evaluación sobre 27 casos</span>
-    <h2>El diseño híbrido gana.<span>Acierta lo mismo que el agente, con la mitad de las llamadas al modelo.</span></h2></div>
+  <div class="titulo a"><span class="insignia">E5 · Evaluación sobre 31 casos</span>
+    <h2>El diseño híbrido gana.<span>Acierta lo mismo que el agente, con 44 llamadas al modelo en lugar de 80.</span></h2></div>
   <div class="cuerpo">
     <div class="sistemas">
-      <article class="tono niebla a" style="--d:.2"><h3>Solo agente</h3><div class="gigante"><span data-n="27">27</span><small>/27</small></div>
-        <div class="filas"><div><span>Llamadas al modelo</span><b data-n="68">68</b></div><div><span>Tokens del agente</span><b data-n="200542">200.542</b></div><div><span>Alertas indebidas</span><b>0</b></div></div></article>
-      <article class="tono niebla a" style="--d:.45"><h3>Solo reglas fijas</h3><div class="gigante mal"><span data-n="16">16</span><small>/27</small></div>
+      <article class="tono niebla a" style="--d:.2"><h3>Solo agente</h3><div class="gigante"><span data-n="31">31</span><small>/31</small></div>
+        <div class="filas"><div><span>Llamadas al modelo</span><b data-n="80">80</b></div><div><span>Tokens del agente</span><b data-n="312884">312.884</b></div><div><span>Alertas indebidas</span><b>0</b></div></div></article>
+      <article class="tono niebla a" style="--d:.45"><h3>Solo reglas fijas</h3><div class="gigante mal"><span data-n="16">16</span><small>/31</small></div>
         <div class="filas"><div><span>Llamadas al modelo</span><b>0</b></div><div><span>Pedidos que hay que interpretar</span><b class="mal">1/6</b></div><div><span>Alertas indebidas (el error caro)</span><b class="mal">1</b></div></div></article>
-      <article class="tono oliva a" style="--d:.7"><h3>Automático <span class="insignia">lo que usa la página</span></h3><div class="gigante"><span data-n="27">27</span><small>/27</small></div>
-        <div class="filas"><div><span>Llamadas al modelo</span><b data-n="33">33</b></div><div><span>Tokens del agente</span><b data-n="101135">101.135</b></div><div><span>Alertas indebidas</span><b>0</b></div></div></article>
+      <article class="tono oliva a" style="--d:.7"><h3>Automático <span class="insignia">lo que usa la página</span></h3><div class="gigante"><span data-n="31">31</span><small>/31</small></div>
+        <div class="filas"><div><span>Llamadas al modelo</span><b data-n="44">44</b></div><div><span>Tokens del agente</span><b data-n="177575">177.575</b></div><div><span>Alertas indebidas</span><b>0</b></div></div></article>
     </div>
     <div class="aviso-caja a" style="--d:1.2; margin-top:18px; padding:14px 24px"><svg class="ic"><use href="#i-alerta"/></svg>
       <div>Ante <b>“no propongas una alerta…”</b>, las reglas la propusieron igual. El agente respetó la negación.</div></div>
-    <p class="nota a fade" style="--d:1.4; margin-top:10px">Casos armados por el equipo y una sola corrida (29/11/2026): el resultado del automático es optimista. No cuenta los tokens del Text-to-SQL.</p>
+    <p class="nota a fade" style="--d:1.4; margin-top:10px">Casos armados por el equipo (01/12/2026). Una primera corrida dio 30/31; se corrigió una instrucción y se volvió a correr: el resultado es optimista. No cuenta los tokens del Text-to-SQL.</p>
   </div>
 </section>
 
@@ -1055,7 +1068,7 @@ tbody tr.ver { opacity:1; transform:none; }
         <li class="a" style="--d:.5"><span class="aro"><svg class="ic"><use href="#i-alerta"/></svg></span><span>No se proponen pares entre catálogo y feed en CABA, ni entre la red NEA y las otras fuentes.</span></li>
         <li class="a" style="--d:.65"><span class="aro"><svg class="ic"><use href="#i-alerta"/></svg></span><span>El recall se mide sobre los pares candidatos, no sobre todos los duplicados reales.</span></li>
         <li class="a" style="--d:.8"><span class="aro"><svg class="ic"><use href="#i-alerta"/></svg></span><span>314 pares son pocos: las métricas son inestables y algo optimistas.</span></li>
-        <li class="a" style="--d:.95"><span class="aro"><svg class="ic"><use href="#i-alerta"/></svg></span><span>Una republicación es un hecho registrado, no una infracción comprobada.</span></li>
+        <li class="a" style="--d:.95"><span class="aro"><svg class="ic"><use href="#i-alerta"/></svg></span><span>Una republicación es un hecho registrado, no una infracción comprobada. Las contradicciones ni siquiera están validadas.</span></li>
         <li class="a" style="--d:1.1"><span class="aro"><svg class="ic"><use href="#i-alerta"/></svg></span><span>No hay política de publicación oficial: la matriz es una propuesta.</span></li>
       </ul></div>
     <div class="tono oliva a der" style="--d:.35; padding:30px 34px"><span class="insignia">Próximos pasos</span>
@@ -1077,7 +1090,7 @@ tbody tr.ver { opacity:1; transform:none; }
     <div class="dato a" style="--d:.5"><span>Avisos integrados</span><strong data-n="1186296">1.186.296</strong></div>
     <div class="dato a" style="--d:.65"><span>AP del modelo de duplicados</span><strong data-n="0.96" data-dec="2">0,96</strong></div>
     <div class="dato a" style="--d:.8"><span>Mejor corrida de preguntas</span><strong><span data-n="26">26</span>/26</strong></div>
-    <div class="dato a" style="--d:.95"><span>Casos del agente</span><strong><span data-n="27">27</span>/27</strong></div>
+    <div class="dato a" style="--d:.95"><span>Casos del agente</span><strong><span data-n="31">31</span>/31</strong></div>
   </div>
   <div class="a pop" style="--d:1.3; font-size:34px; font-weight:600; letter-spacing:-.02em">¡Gracias! ¿Preguntas?</div>
   <div class="a" style="--d:1.5; display:flex; gap:12px; margin-top:28px">
