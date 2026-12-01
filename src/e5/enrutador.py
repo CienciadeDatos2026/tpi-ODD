@@ -26,7 +26,8 @@ from src.e5.reglas import _ACCION, _AVISO, _INMOBILIARIA, EnrutadorReglas, _mes,
 _PIDE_ACCION = re.compile(
     r"\b(alertar\w*|alerta(mos|l[aeo]s?)|revisa(r|mos|l[aeo]s?)?|crea(r|mos|me|l[aeo]s?)?|propone(r|mos|me)?|"
     r"proponga\w*|genera(r|mos|me)?|sanciona(r|n|mos|l[aeo]s?)?|unifica\w*|marca(r|mos|l[aeo]s?)|aproba\w*|"
-    r"rechaza\w*|avisa(r|mos|me|le|les)|hace(r|mos)|correspond\w*|deber\w*|convien\w*|recomend\w*|hay que|tareas?)\b|"
+    r"rechaza\w*|avisa(r|mos|me|le|les)|hace(r|mos)|correspond\w*|correg\w*|corrij\w*|correccion\w*|deber\w*|"
+    r"convien\w*|recomend\w*|hay que|tareas?)\b|"
     r"\by (alerta|avisa)\b")
 _COMPARAR = re.compile(r"\b(mism[ao]s?|duplicad\w*|iguales|compara\w*|repetid\w*)\b")
 _CONSULTA = re.compile(

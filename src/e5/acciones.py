@@ -1,6 +1,8 @@
 """Registro de acciones simuladas del agente: se escriben en un archivo, no se ejecuta nada real.
 
-Hay tres tipos:
+Hay cuatro tipos:
+- `tarea_correccion`: pedirle a una inmobiliaria que corrija avisos con contradicciones (línea de calidad de datos).
+  Se maneja igual que una tarea de revisión.
 - `tarea_revision`: una tarea para que el equipo revise avisos o una inmobiliaria. No tiene consecuencias
   fuera del área, así que se registra como `ejecutada` (la página la muestra como "Abierta") hasta que una persona
   la marca como `hecha`. Se puede reabrir.
@@ -23,8 +25,9 @@ import pandas as pd
 
 from src.utils.paths import get_project_root
 
-TIPOS = {"tarea_revision": "ejecutada", "alerta_sancion": "pendiente_aprobacion",
-         "notificacion_descargo": "ejecutada"}
+TIPOS = {"tarea_revision": "ejecutada", "tarea_correccion": "ejecutada",
+         "alerta_sancion": "pendiente_aprobacion", "notificacion_descargo": "ejecutada"}
+TAREAS = ("tarea_revision", "tarea_correccion")   # las que una persona marca como hechas
 COLUMNAS = ["id", "fecha", "tipo", "estado", "titulo", "detalle", "id_inmobiliaria", "anio_mes", "evidencia",
             "disparador", "creada_por", "resuelta_por", "fecha_resolucion", "comentario"]
 
@@ -99,8 +102,8 @@ def marcar_tarea(id_accion: str, hecha: bool, persona: str = "persona del área"
     if not len(fila):
         raise KeyError(f"No existe la acción {id_accion}")
     i = fila[0]
-    if df.at[i, "tipo"] != "tarea_revision":
-        raise ValueError(f"La acción {id_accion} no es una tarea de revisión")
+    if df.at[i, "tipo"] not in TAREAS:
+        raise ValueError(f"La acción {id_accion} no es una tarea")
     esperado = "ejecutada" if hecha else "hecha"
     if df.at[i, "estado"] != esperado:
         raise ValueError(f"La tarea {id_accion} no se puede cambiar (estado: {df.at[i, 'estado']})")
@@ -143,14 +146,22 @@ def tarea_vigente(id_inmobiliaria: str, anio_mes: str, fecha_avisos: str = "",
     return tareas[m].iloc[0].to_dict() if m.any() else None
 
 
+def correccion_vigente(id_inmobiliaria: str, anio_mes: str, ruta: Optional[Path] = None) -> Optional[Dict[str, str]]:
+    """Tarea de corrección ya creada para esa inmobiliaria y mes; sin inmobiliaria, la agrupada de ese mes."""
+    df = listar(ruta)
+    m = ((df["tipo"] == "tarea_correccion") & (df["id_inmobiliaria"] == (id_inmobiliaria or ""))
+         & (df["anio_mes"] == anio_mes))
+    return df[m].iloc[0].to_dict() if m.any() else None
+
+
 def resumen(ruta: Optional[Path] = None) -> Dict[str, int]:
     df = listar(ruta)
     return {
         "pendientes": int((df["estado"] == "pendiente_aprobacion").sum()),
         "alertas_aprobadas": int(((df["tipo"] == "alerta_sancion") & (df["estado"] == "aprobada")).sum()),
         "alertas_rechazadas": int(((df["tipo"] == "alerta_sancion") & (df["estado"] == "rechazada")).sum()),
-        "tareas": int((df["tipo"] == "tarea_revision").sum()),
-        "tareas_abiertas": int(((df["tipo"] == "tarea_revision") & (df["estado"] == "ejecutada")).sum()),
+        "tareas": int(df["tipo"].isin(TAREAS).sum()),
+        "tareas_abiertas": int((df["tipo"].isin(TAREAS) & (df["estado"] == "ejecutada")).sum()),
         "notificaciones": int((df["tipo"] == "notificacion_descargo").sum()),
     }
 

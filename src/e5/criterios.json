@@ -1,19 +1,22 @@
 {
-  "version": "0.1",
+  "version": "0.2",
   "estado": "Criterios provisorios propuestos por el equipo. No son la política de publicación de Properati: el área tiene que validarlos y, cuando llegue la política real, ajustar este archivo.",
   "parametros": {
     "proporcion_30d_fuerte": 0.8,
     "meses_ventana_seguimiento": 6,
     "minimo_meses_con_riesgo_seguimiento": 3,
+    "minimo_republicaciones_seguimiento": 2,
     "meses_previos_reincidencia": 3,
-    "plazo_descargo_dias": 10
+    "plazo_descargo_dias": 10,
+    "minimo_alertas_calidad": 5,
+    "minimo_meses_calidad_prioritaria": 3
   },
   "niveles": [
     {"nivel": 0, "codigo": "C0", "nombre": "Sin acción",
-     "condicion": "Riesgo BAJO, o riesgo MEDIO aislado.",
+     "condicion": "Riesgo BAJO, riesgo MEDIO aislado o riesgo MEDIO solo por contradicciones.",
      "accion": "ninguna", "requiere_aprobacion": false},
     {"nivel": 1, "codigo": "C1", "nombre": "Seguimiento",
-     "condicion": "Riesgo MEDIO en el mes y riesgo MEDIO o ALTO en al menos 3 de los últimos 6 meses (incluido el mes).",
+     "condicion": "Riesgo MEDIO con 2 o más republicaciones en el mes, y 2 o más republicaciones en al menos 3 de los últimos 6 meses (incluido el mes).",
      "accion": "tarea_revision", "requiere_aprobacion": false,
      "nota": "En el cierre de mes se agrupan en una sola tarea de seguimiento."},
     {"nivel": 2, "codigo": "C2", "nombre": "Revisión prioritaria",
@@ -23,8 +26,23 @@
      "condicion": "Riesgo ALTO con evidencia fuerte: al menos el 80 % de las republicaciones del mes dentro de los 30 días.",
      "accion": "alerta_sancion", "requiere_aprobacion": true},
     {"nivel": 4, "codigo": "C4", "nombre": "Alerta por reincidencia",
-     "condicion": "Cumple C3 y tuvo riesgo MEDIO o ALTO en alguno de los 3 meses anteriores.",
+     "condicion": "Cumple C3 y tuvo 2 o más republicaciones en alguno de los 3 meses anteriores.",
      "accion": "alerta_sancion", "requiere_aprobacion": true, "prioridad": "alta"}
   ],
+  "calidad_de_datos": {
+    "estado": "Línea aparte de la de sanción. Las alertas de contradicción no están validadas (no se midió su precisión) y suelen ser errores de carga: solo generan tareas de corrección, nunca una alerta.",
+    "niveles": [
+      {"nivel": 0, "codigo": "D0", "nombre": "Sin acción",
+       "condicion": "Menos de 5 alertas de contradicción en los avisos dados de alta en el mes.",
+       "accion": "ninguna", "requiere_aprobacion": false},
+      {"nivel": 1, "codigo": "D1", "nombre": "Corrección",
+       "condicion": "5 o más alertas de contradicción en el mes.",
+       "accion": "tarea_correccion", "requiere_aprobacion": false,
+       "nota": "Pedirle a la inmobiliaria que corrija esos avisos, con la lista y el fragmento."},
+      {"nivel": 2, "codigo": "D2", "nombre": "Corrección prioritaria",
+       "condicion": "D1 en el mes y en al menos 3 de los últimos 6 meses (incluido el mes).",
+       "accion": "tarea_correccion", "requiere_aprobacion": false, "prioridad": "alta"}
+    ]
+  },
   "despues_de_aprobar": "Se notifica a la inmobiliaria y se abre el plazo de descargo. No hay sanción directa: la decisión final se toma después del descargo, fuera de este sistema."
 }

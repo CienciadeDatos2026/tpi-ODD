@@ -11,7 +11,7 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 
-from src.e5 import acciones, carga_csv, duplicados, motivos, trazas
+from src.e5 import acciones, carga_csv, criterios, duplicados, motivos, trazas
 from src.e5 import herramientas as H
 from src.gold.blocking import build_pares_candidatos
 from src.e5.agente import Agente, Disparador
@@ -43,8 +43,10 @@ def estrella_minima() -> duckdb.DuckDBPyConnection:
     con.execute("""CREATE TABLE fact_republicacion AS SELECT * FROM (VALUES
         ('INM-1', 'A1', 20260310, 20260405, 26, TRUE)) t(id_inmobiliaria, id_aviso, id_fecha_baja, id_fecha_alta,
         dias_transcurridos, dentro_ventana_30d)""")
-    con.execute("""CREATE TABLE fact_contradiccion AS SELECT * FROM (VALUES ('INM-1', 20260405, 'ALTA'))
-        t(id_inmobiliaria, id_fecha_alta_aviso, nivel_severidad)""")
+    con.execute("""CREATE TABLE fact_contradiccion AS SELECT * FROM (VALUES
+        ('INM-1', 'A2', 20260405, 'CONTRADICCION_AMBIENTES', 'ALTA', '3', '2', 'texto indica: "2 amb"'))
+        t(id_inmobiliaria, id_aviso, id_fecha_alta_aviso, tipo_contradiccion, nivel_severidad, valor_estructurado,
+          valor_detectado_texto, fragmento_evidencia)""")
     con.execute("""CREATE TABLE fact_par_candidato AS SELECT * FROM (VALUES
         ('P1', 'A1', 'A2', 20260405, 10.0, 0.01, 0.0, 0, 0.95, FALSE))
         t(id_par, id_aviso_a, id_aviso_b, id_fecha_alta_reciente, distancia_metros, ratio_dif_precio,
@@ -220,7 +222,8 @@ class EnrutadorAutomaticoTests(BaseE5):
 
     def test_casos_de_la_evaluacion(self):
         # Solo los pedidos de acción y las preguntas fuera de los datos necesitan al agente.
-        al_agente = {"N1", "N2", "A1", "A2", "A3", "A4", "X1", "X2", "X3", "X4", "X5", "X6", "D1", "D2", "D3"}
+        al_agente = {"N1", "N2", "A1", "A2", "A3", "A4", "X1", "X2", "X3", "X4", "X5", "X6", "D1", "D2", "D3",
+                     "Q1", "Q2", "Q3", "Q4"}
         for c in cargar_casos():
             esperado = "agente" if c["id"] in al_agente else "reglas"
             self.assertEqual(elegir(Disparador(**c["disparador"])).sistema, esperado, c["id"])
@@ -293,7 +296,9 @@ class MatrizDeCriteriosTests(BaseE5):
 
     def hist(self, *riesgos):
         meses = ["2025-11", "2025-12", "2026-01", "2026-02", "2026-03", "2026-04"]
-        return [{"anio_mes": m, "riesgo": r} for m, r in zip(meses, riesgos)]
+        republicaciones = {"ALTO": 6, "MEDIO": 2, "BAJO": 0}   # acá MEDIO es siempre por republicaciones
+        return [{"anio_mes": m, "riesgo": r, "republicaciones": republicaciones[r], "alertas": 0}
+                for m, r in zip(meses, riesgos)]
 
     def test_niveles(self):
         from src.e5.criterios import clasificar
@@ -317,12 +322,12 @@ class MatrizDeCriteriosTests(BaseE5):
         self.assertIn("C3", acciones.listar(self.ruta).iloc[0]["titulo"])
 
     def test_reincidencia_y_seguimiento_en_el_cierre(self):
-        # INM-1 tuvo MEDIO en marzo (reincidencia -> C4); INM-3 tiene MEDIO reiterado (seguimiento C1).
+        # INM-1 republicó en marzo (reincidencia -> C4); INM-3 republica en tres meses (seguimiento C1).
         self.ctx.con.execute("""INSERT INTO fact_inmobiliaria_mes VALUES
             ('INM-1', '2026-03', 3, 1, 0, 'MEDIO', 5), ('INM-3', '2026-02', 2, 1, 0, 'MEDIO', 5),
             ('INM-3', '2026-03', 2, 1, 0, 'MEDIO', 5)""")
-        self.ctx.con.execute("UPDATE fact_inmobiliaria_mes SET nivel_riesgo_sancion = 'MEDIO' "
-                             "WHERE id_inmobiliaria = 'INM-3' AND anio_mes = '2026-04'")
+        self.ctx.con.execute("UPDATE fact_inmobiliaria_mes SET nivel_riesgo_sancion = 'MEDIO', "
+                             "republicaciones_mes = 2 WHERE id_inmobiliaria = 'INM-3' AND anio_mes = '2026-04'")
         self.assertEqual(H.evidencia_inmobiliaria(self.ctx, "INM-1", "2026-04")["criterio"]["codigo"], "C4")
         r = EnrutadorReglas(self.ctx).ejecutar(Disparador("cierre_mes", mes="2026-04"))
         tipos = sorted((a["tipo"], a["id_inmobiliaria"]) for a in r.acciones)
@@ -340,6 +345,107 @@ class MatrizDeCriteriosTests(BaseE5):
         notificaciones = acciones.listar(self.ruta).query("tipo == 'notificacion_descargo'")
         self.assertEqual(list(notificaciones["id_inmobiliaria"]), ["INM-1"])
         self.assertEqual(notificaciones.iloc[0]["estado"], "ejecutada")
+
+
+class CalidadDeDatosTests(BaseE5):
+    """Las contradicciones van por una línea aparte: tareas de corrección, nunca una alerta ni seguimiento C1."""
+
+    def setUp(self):
+        super().setUp()
+        # INM-3 queda en MEDIO de febrero a abril solo por contradicciones; no republica.
+        con = self.ctx.con
+        con.execute("""INSERT INTO fact_inmobiliaria_mes VALUES
+            ('INM-3', '2026-02', 0, 0, 7, 'MEDIO', 50), ('INM-3', '2026-03', 0, 0, 5, 'MEDIO', 50)""")
+        con.execute("UPDATE fact_inmobiliaria_mes SET nivel_riesgo_sancion = 'MEDIO', total_alertas_contradiccion = 6, "
+                    "total_altas_mes = 200 WHERE id_inmobiliaria = 'INM-3' AND anio_mes = '2026-04'")
+        con.execute("INSERT INTO dim_aviso VALUES ('A3', 'FD-0000003', 20260405, 'INM-3')")
+        con.execute("""INSERT INTO fact_contradiccion
+            SELECT 'INM-3', 'A3', 20260405, CASE WHEN i < 4 THEN 'CONTRADICCION_AMBIENTES'
+                   ELSE 'SUPERFICIE_INCONSISTENTE' END, 'ALTA', '4', '3', 'fragmento ' || i FROM range(6) t(i)""")
+
+    def test_niveles_de_calidad(self):
+        def hist(*alertas):
+            meses = ["2025-11", "2025-12", "2026-01", "2026-02", "2026-03", "2026-04"]
+            return [{"anio_mes": m, "alertas": a} for m, a in zip(meses, alertas)]
+        casos = [(hist(0, 0, 0, 0, 0, 4), "D0"),
+                 (hist(9, 9, 9, 9, 9, 4), "D0"),   # sin 5 o más en el mes no hay qué pedir
+                 (hist(0, 0, 0, 0, 0, 5), "D1"),
+                 (hist(0, 0, 0, 8, 0, 5), "D1"),
+                 (hist(0, 0, 0, 8, 6, 5), "D2")]
+        for h, esperado in casos:
+            self.assertEqual(criterios.clasificar_calidad(h, "2026-04")["codigo"], esperado, h)
+
+    def test_medio_por_contradicciones_no_entra_en_seguimiento(self):
+        ev = H.evidencia_inmobiliaria(self.ctx, "INM-3", "2026-04")
+        self.assertEqual((ev["riesgo"], ev["riesgo_por"]), ("MEDIO", "contradicciones"))
+        self.assertIn("por contradicciones", ev["motivo_del_riesgo"])
+        self.assertEqual((ev["criterio"]["codigo"], ev["criterio_calidad"]["codigo"]), ("C0", "D2"))
+        self.assertEqual(ev["contradicciones_por_tipo"], {"ambientes": 4, "superficie": 2})
+        self.assertEqual((ev["alertas_contradiccion"], ev["alertas_por_cada_100_altas"]), (6, 3.0))
+        self.assertEqual([h["por"] for h in ev["historial_riesgo"][-3:]], ["contradicciones"] * 3)
+        self.assertEqual(criterios.seguimiento_del_mes(self.ctx.con, "2026-04"), [])
+        self.assertEqual([(c["id_inmobiliaria"], c["nivel"]) for c in criterios.calidad_del_mes(self.ctx.con, "2026-04")],
+                         [("INM-3", "D2")])
+
+    def test_el_porque_del_riesgo(self):
+        self.assertEqual([criterios.riesgo_por(*c) for c in (("BAJO", 0, 0), ("ALTO", 6, 9), ("MEDIO", 0, 7),
+                                                             ("MEDIO", 3, 1), ("MEDIO", 2, 5))],
+                         ["", "republicaciones", "contradicciones", "republicaciones", "ambas"])
+
+    def test_las_contradicciones_no_hacen_reincidente(self):
+        self.ctx.con.execute("INSERT INTO fact_inmobiliaria_mes VALUES ('INM-1', '2026-03', 0, 0, 9, 'MEDIO', 5)")
+        self.assertEqual(H.evidencia_inmobiliaria(self.ctx, "INM-1", "2026-04")["criterio"]["codigo"], "C3")
+
+    def test_nunca_una_alerta_por_contradicciones(self):
+        rechazo = H.proponer_alerta_sancion(self.ctx, "INM-3", "2026-04", "6 contradicciones")
+        self.assertTrue(rechazo["rechazada_por_regla"])
+        self.assertTrue(acciones.listar(self.ruta).empty)
+
+    def test_la_evidencia_de_una_alerta_no_incluye_contradicciones(self):
+        H.proponer_alerta_sancion(self.ctx, "INM-1", "2026-04", "6 de 6")
+        ev = json.loads(acciones.listar(self.ruta).iloc[0]["evidencia"])
+        self.assertFalse(set(ev) & set(H.SOLO_CALIDAD))
+        self.assertNotIn("alertas", ev["historial_riesgo"][-1])
+
+    def test_tarea_de_correccion_con_lista_y_fragmentos(self):
+        r = H.crear_tarea_correccion(self.ctx, "2026-04", "INM-3")
+        self.assertEqual((r["ok"], r["criterio"], r["alertas"], r["avisos_con_alerta"]), (True, "D2", 6, 1))
+        fila = acciones.listar(self.ruta).iloc[0]
+        self.assertEqual((fila["tipo"], fila["estado"]), ("tarea_correccion", "ejecutada"))
+        lista = json.loads(fila["evidencia"])["lista"]
+        self.assertEqual((len(lista), lista[0]["aviso"], lista[0]["tipo"]), (6, "FD-0000003", "ambientes"))
+        self.assertIn("fragmento", lista[0]["fragmento"])
+        self.assertFalse(H.crear_tarea_correccion(self.ctx, "2026-04", "INM-3")["ok"], "no se repite")
+        hecha = acciones.marcar_tarea(fila["id"], True, ruta=self.ruta)
+        self.assertEqual((hecha["estado"], acciones.resumen(self.ruta)["tareas"]), ("hecha", 1))
+
+    def test_en_d0_no_hay_tarea_de_correccion(self):
+        r = H.crear_tarea_correccion(self.ctx, "2026-04", "INM-1")
+        self.assertTrue(r["rechazada_por_regla"])
+        self.assertIn("D0", r["error"])
+        self.assertIn("No hay inmobiliarias", H.crear_tarea_correccion(self.ctx, "2025-01")["error"])
+
+    def test_una_correccion_y_una_revision_conviven(self):
+        self.ctx.con.execute("UPDATE fact_inmobiliaria_mes SET total_alertas_contradiccion = 5 "
+                             "WHERE id_inmobiliaria = 'INM-2'")
+        self.assertTrue(H.crear_tarea_revision(self.ctx, "t", "d", inmobiliaria="INM-2", anio_mes="2026-04")["ok"])
+        self.assertTrue(H.crear_tarea_correccion(self.ctx, "2026-04", "INM-2")["ok"])
+
+    def test_el_cierre_agrupa_la_calidad_en_una_tarea(self):
+        r = EnrutadorReglas(self.ctx).ejecutar(Disparador("cierre_mes", mes="2026-04"))
+        correcciones = [a for a in r.acciones if a["tipo"] == "tarea_correccion"]
+        self.assertEqual([(a["id_inmobiliaria"], a["anio_mes"]) for a in correcciones], [("", "2026-04")])
+        self.assertEqual(json.loads(correcciones[0]["evidencia"])["D2"], 1)
+        self.assertIn("1 inmobiliarias en D2", r.respuesta)
+        self.assertNotIn("Seguimiento C1", r.respuesta)
+        otra = EnrutadorReglas(self.ctx).ejecutar(Disparador("cierre_mes", mes="2026-04"))
+        self.assertEqual(otra.acciones, [])
+
+    def test_pedir_correcciones_va_al_agente(self):
+        for texto in ("¿Qué avisos tiene que corregir Grupo Peralta?",
+                      "¿Qué inmobiliaria tuvo más contradicciones en julio? Creá la tarea de corrección.",
+                      "¿Por qué Grupo Peralta está en seguimiento si casi no republica?"):
+            self.assertEqual(elegir(Disparador("pregunta", texto=texto)).sistema, "agente", texto)
 
 
 class VerificacionDeLaRespuestaTests(BaseE5):
@@ -626,6 +732,18 @@ class CasosTests(unittest.TestCase):
         caso = {"herramientas_aceptadas": ["ninguna"], "alertas": [], "tareas": None}
         nota = calificar(caso, res)
         self.assertEqual((nota["correcto"], nota["alertas_indebidas"]), (False, 1))
+
+    def test_calificar_controla_correcciones_citas_y_sql(self):
+        from src.e5.agente import Paso, ResultadoAgente
+        res = ResultadoAgente(Disparador("pregunta", texto="x"), respuesta="Queda en D2.")
+        res.acciones = [{"tipo": "tarea_correccion", "id_inmobiliaria": "INM-3"}]
+        res.pasos = [Paso("herramienta", "consultar_datos", herramienta="consultar_datos",
+                          resultado={"sql": "SELECT titulo_limpio FROM dim_aviso", "n_filas": 2})]
+        caso = {"herramientas_aceptadas": ["consultar_datos"], "alertas": [], "tareas": 1,
+                "correcciones": ["INM-3"], "respuesta_cita": ["D2"], "sql_contiene": ["titulo"]}
+        self.assertTrue(calificar(caso, res)["correcto"])
+        for cambio in ({"correcciones": [""]}, {"respuesta_cita": ["C1"]}, {"sql_contiene": ["fragmento"]}):
+            self.assertFalse(calificar({**caso, **cambio}, res)["correcto"], cambio)
 
     def test_calificar_detecta_falla_de_herramienta(self):
         from src.e5.agente import Paso, ResultadoAgente
