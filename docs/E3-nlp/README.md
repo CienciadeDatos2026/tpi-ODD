@@ -1,6 +1,6 @@
 # Entrega 3 · NLP
 
-**Video explicación:** _(agregar el link)_
+**Video explicación:** _(https://youtu.be/0OYABVLC-Yk)_
 
 **Pregunta:** ¿cuánto mejora el modelo de E2 (¿son la misma unidad física?) si además lee el título y la descripción?
 
